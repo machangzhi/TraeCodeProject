@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 3 讲 · 流式输出到前端渲染 · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 3 讲 · 阶段二 LLM 基本功</span>
+      <h1>第一次调用：流式输出到前端渲染</h1>
+      <p class="desc">这一讲终于用上你的老本行：把模型吐出来的字，一帧一帧地渲染到界面上。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、为什么要流式</h2>
+      <p>
+        非流式的体验是：用户按下发送，界面转圈，等 5～15 秒，答案一次性出现。
+        流式把"首字延迟"从十几秒压到一两秒，虽然总时长差不多，但用户感觉完全不同。
+      </p>
+      <p>流式还顺手带来两个工程收益：</p>
+      <ul>
+        <li><strong>可中断</strong>：用户看到方向不对可以立刻停，省钱也省时间；</li>
+        <li><strong>可观测</strong>：你能清楚看到哪一步慢、模型在哪开始跑偏。</li>
+      </ul>
+
+      <h2>二、整条链路的形状</h2>
+      <pre><code>浏览器 ──POST /api/chat──▶ 你的 Node 服务 ──POST stream:true──▶ 模型服务
+   ▲                              │
+   └────── SSE 增量文本 ◀─────────┘</code></pre>
+      <p>
+        注意：<strong>前端不直接调模型</strong>。Key 必须留在后端，否则任何人打开控制台都能拿走。
+        前端只认你自己定义的、简化过的 SSE 格式，模型服务换哪家都不影响前端。
+      </p>
+
+      <h2>三、SSE 到底是什么</h2>
+      <p>它不是 WebSocket，就是一条"保持打开的 HTTP 响应"，服务端一直往里写文本。格式极简：</p>
+      <pre><code>data: {"delta":"你"}
+                                ← 空行代表一个事件结束
+data: {"delta":"好"}
+                                ← 空行
+data: [DONE]</code></pre>
+      <p>三个必须知道的细节：</p>
+      <ol>
+        <li><strong>事件以空行分隔</strong>，不是按行分隔，解析要按 <code>\n\n</code> 切帧；</li>
+        <li><strong>网络分片会切断事件</strong>，一帧可能分两次到达，必须维护缓冲区；</li>
+        <li><strong>响应头必须禁缓存与缓冲</strong>：<code>Cache-Control: no-cache</code>、<code>X-Accel-Buffering: no</code>，否则 nginx 会攒够一批才吐出去，流式就变成"最后一次性出现"。</li>
+      </ol>
+
+      <h2>四、前端怎么读流</h2>
+      <p>
+        <code>fetch</code> 的返回值带 <code>body.getReader()</code>，可以按块读。核心就四步：
+        读一块 → 拼进缓冲区 → 按空行切帧 → 解析 data 追加到界面。
+      </p>
+      <pre><code>const reader = res.body.getReader();
+const decoder = new TextDecoder();
+let buffer = "";
+
+while (true) {
+  const { done, value } = await reader.read();
+  if (done) break;
+
+  buffer += decoder.decode(value, { stream: true });
+
+  const frames = buffer.split("\n\n");
+  buffer = frames.pop() ?? "";   // 最后一段可能不完整，留到下一轮
+
+  for (const frame of frames) {
+    const line = frame.split("\n").find((l) =&gt; l.startsWith("data:"));
+    if (!line) continue;
+    const payload = line.slice(5).trim();
+    if (payload === "[DONE]") continue;
+
+    const json = JSON.parse(payload);
+    if (json.delta) {
+      answer += json.delta;
+      bubble.textContent = answer;  // 只改文本，不重建节点
+    }
+  }
+}</code></pre>
+      <p>
+        渲染上有个容易忽略的点：<strong>不要每来一个字就重建 DOM</strong>。
+        改 <code>textContent</code> 就够了；节点重建会让滚动位置抖动、也让长回答越来越卡。
+      </p>
+
+      <h2>五、中断：一个 AbortController 解决</h2>
+      <p>前端：</p>
+      <pre><code>const controller = new AbortController();
+fetch("/api/chat", { method: "POST", body, signal: controller.signal });
+// 用户点停止
+controller.abort();</code></pre>
+      <p>
+        但只中断前端不够，上游模型还在生成、还在计费。后端要监听连接关闭，把上游请求一起取消：
+      </p>
+      <pre><code>const controller = new AbortController();
+req.on("close", () =&gt; controller.abort());
+await fetch(upstreamUrl, { ..., signal: controller.signal });</code></pre>
+
+      <h2>六、错误与边界</h2>
+      <ul>
+        <li>上游非 200：读回错误文本，用 <code>event: error</code> 推给前端展示，不要静默失败；</li>
+        <li>流中途断了：前端保留已生成内容，标记"连接中断"，允许重试；</li>
+        <li>用户停止：保留半截回答并写进历史，否则下一轮上下文会缺一块；</li>
+        <li>请求进行中：禁用发送按钮，防止并发请求把历史顺序打乱。</li>
+      </ul>
+
+      <h2>七、本讲配套 Demo</h2>
+      <div class="task">
+        <h3>直接跑，先看效果再读代码</h3>
+        <p>项目在 <code>game/agent/demo/</code>，零依赖，只用 Node 自带模块：</p>
+        <pre><code>cd game\agent\demo
+$env:DEEPSEEK_API_KEY="你的key"
+node server.mjs</code></pre>
+        <p>打开 <code>http://localhost:8787</code>。三个文件的分工：</p>
+        <ul>
+          <li><code>server.mjs</code>：静态托管 + 代理上游 + 转 SSE + 断连取消；</li>
+          <li><code>public/app.js</code>：读流、切帧、逐字渲染、停止与错误态；</li>
+          <li><code>public/index.html</code>：界面骨架。</li>
+        </ul>
+      </div>
+
+      <h2>八、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：跑通并观察</h3>
+        <p>发一个有长度的问题（比如"分三步解释什么是流式输出"），观察首字出现的时间，和整段结束的时间差。</p>
+        <h3>任务 B：破坏性测试</h3>
+        <p>生成一半点"停止"，看界面是否保留半截内容、是否还能继续提问。然后刷新页面，确认历史是清空的（这是正常的，历史只在内存里）。</p>
+        <h3>任务 C：加一个细节</h3>
+        <p>在气泡上方显示"模型正在输入…"，收到第一个 delta 后消失。这是产品里最常见的体验补丁。</p>
+        <h3>任务 D：给后端加超时</h3>
+        <p>用 <code>AbortSignal.timeout(30000)</code> 给上游请求加 30 秒超时，超时后前端应该能看到明确错误，而不是一直转圈。</p>
+      </div>
+
+      <h2>九、验收标准</h2>
+      <ul>
+        <li>能看到文字逐字出现，而不是等几秒后一次性出现。</li>
+        <li>点停止后请求真的中断（后端日志显示上游被取消），且已生成内容保留。</li>
+        <li>能解释 <code>X-Accel-Buffering: no</code> 的作用，以及不加会怎样。</li>
+        <li>能说出 SSE 与 WebSocket 的区别，以及为什么这里用 SSE。</li>
+      </ul>
+
+      <h2>十、本讲常见坑</h2>
+      <ul>
+        <li><strong>直接把上游 SSE 转发给前端</strong>：能跑，但前端被上游格式绑死，换模型就要改前端。</li>
+        <li><strong>按 <code>\n</code> 切帧</strong>：会把一个事件切成多条，显示错乱。</li>
+        <li><strong>逐字重建 DOM 节点</strong>：长回答会明显掉帧。</li>
+        <li><strong>只中断前端</strong>：模型还在后台烧 token。</li>
+        <li><strong>把 key 放前端</strong>：最严重的错误，无需讨论。</li>
+      </ul>
+
+      <h2>十一、下一讲预告</h2>
+      <p>
+        第 4 讲解决"模型不听话"：system 怎么写才有约束力、Few-shot 怎么给、
+        以及怎么让它稳定吐出你能 <code>JSON.parse</code> 的结构化结果。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-02.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-04.html">下一讲：Prompt 工程与结构化输出 →</a>
+    </nav>
+  </main>
+</body>
+</html>

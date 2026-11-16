@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>前端转 Agent 开发 · 我的小站</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app">
+    <a class="back-home" href="/">← 返回首页</a>
+
+    <header class="head">
+      <span class="icon" aria-hidden="true">🤖</span>
+      <div class="head-text">
+        <h1>前端 → Agent 开发</h1>
+        <p class="desc">14 讲实战路线：从调用第一次模型，到上线一个真能干活的 Agent</p>
+      </div>
+    </header>
+
+    <section class="intro">
+      <p class="intro-line">
+        这不是一份"概念科普"。每一讲都按 <b>概念</b> → <b>动手</b> → <b>验收</b> 三步走，
+        并且必须留下一个可运行、可给别人看的东西。学完 14 讲，你手里会有一个上线的 Agent 项目。
+      </p>
+      <ul class="intro-points">
+        <li><span>技术路线</span>Node + TypeScript（复用你已有的 JS 能力），Python 只作为选修</li>
+        <li><span>学习方式</span>每讲一个产出物，卡住就停下来问，不追进度只追验收</li>
+        <li><span>进度</span>讲次会随学习进度陆续解锁，已完成的可以直接回看</li>
+      </ul>
+    </section>
+
+    <nav class="toc" aria-label="能力地图">
+      <a href="#s1">认知校准</a>
+      <a href="#s2">LLM 基本功</a>
+      <a href="#s3">Agent 内核</a>
+      <a href="#s4">工程化</a>
+      <a href="#s5">落地与求职</a>
+    </nav>
+
+    <section class="stage" id="s1">
+      <div class="stage-head">
+        <span class="stage-no">一</span>
+        <div>
+          <h2>认知校准</h2>
+          <p>先把脑子换过来，别急着写代码</p>
+        </div>
+        <span class="stage-count">2 讲</span>
+      </div>
+      <div class="lessons">
+        <a class="lesson live" href="/agent/lesson-01.html">
+          <span class="no">01</span>
+          <div class="body">
+            <h3>认清差异：哪些前端能力能带走</h3>
+            <p>确定性的 UI 逻辑 vs 概率性的模型编排，以及什么场景根本不该用 Agent</p>
+            <span class="deliver">产出：能力盘点表 + 3 个候选场景</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-02.html">
+          <span class="no">02</span>
+          <div class="body">
+            <h3>摸透大模型：token、上下文与成本</h3>
+            <p>一次调用到底发生了什么，为什么它"记不住"、为什么贵、为什么会胡说</p>
+            <span class="deliver">产出：模型能力/成本对照表</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="stage" id="s2">
+      <div class="stage-head">
+        <span class="stage-no">二</span>
+        <div>
+          <h2>LLM 应用基本功</h2>
+          <p>把"调模型"做成一个像样的应用</p>
+        </div>
+        <span class="stage-count">3 讲</span>
+      </div>
+      <div class="lessons">
+        <a class="lesson live" href="/agent/lesson-03.html">
+          <span class="no">03</span>
+          <div class="body">
+            <h3>第一次调用：流式输出到前端渲染</h3>
+            <p>SSE / ReadableStream、逐字渲染、中断与错误态，前端的老本行直接复用</p>
+            <span class="deliver">产出：本地可运行的 Chat 页面</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-04.html">
+          <span class="no">04</span>
+          <div class="body">
+            <h3>Prompt 工程：让输出可控、可解析</h3>
+            <p>系统提示词、Few-shot、JSON Schema 结构化输出，以及防跑偏的兜底</p>
+            <span class="deliver">产出：结构化返回的应用</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-05.html">
+          <span class="no">05</span>
+          <div class="body">
+            <h3>Function Calling：让模型会用手</h3>
+            <p>定义工具 schema、模型选工具、你负责执行、结果回填与异常处理</p>
+            <span class="deliver">产出：能查数据/发请求的助手</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="stage" id="s3">
+      <div class="stage-head">
+        <span class="stage-no">三</span>
+        <div>
+          <h2>Agent 内核</h2>
+          <p>不靠框架，先把循环写明白</p>
+        </div>
+        <span class="stage-count">3 讲</span>
+      </div>
+      <div class="lessons">
+        <a class="lesson live" href="/agent/lesson-06.html">
+          <span class="no">06</span>
+          <div class="body">
+            <h3>手写 Agent 循环：ReAct 不靠框架</h3>
+            <p>Thought → Action → Observation，何时停止、怎么防死循环、怎么设预算</p>
+            <span class="deliver">产出：约 100 行的裸写 Agent</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-07.html">
+          <span class="no">07</span>
+          <div class="body">
+            <h3>记忆与上下文：会话、摘要与 RAG</h3>
+            <p>短期历史、摘要压缩、长期记忆，什么时候该检索、什么时候该直接塞进提示词</p>
+            <span class="deliver">产出：记得住偏好的助手</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-08.html">
+          <span class="no">08</span>
+          <div class="body">
+            <h3>规划与多步任务：Plan &amp; Execute</h3>
+            <p>任务拆解、串并行编排、子 Agent 分工、关键操作的人工确认</p>
+            <span class="deliver">产出：能完成搜集→整理→产出的 Agent</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="stage" id="s4">
+      <div class="stage-head">
+        <span class="stage-no">四</span>
+        <div>
+          <h2>工程化</h2>
+          <p>从"能跑"到"敢上线"</p>
+        </div>
+        <span class="stage-count">3 讲</span>
+      </div>
+      <div class="lessons">
+        <a class="lesson live" href="/agent/lesson-09.html">
+          <span class="no">09</span>
+          <div class="body">
+            <h3>框架与 MCP：选型与工具标准化</h3>
+            <p>Vercel AI SDK / LangChain / LangGraph / 自研的取舍，用 MCP 接外部工具</p>
+            <span class="deliver">产出：选型决策表 + 接一个 MCP 工具</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-10.html">
+          <span class="no">10</span>
+          <div class="body">
+            <h3>RAG 工程化：切分、检索、引用</h3>
+            <p>文档切分策略、embedding、混合检索与重排、引用溯源、增量更新</p>
+            <span class="deliver">产出：个人知识库问答（接自己的笔记 API）</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-11.html">
+          <span class="no">11</span>
+          <div class="body">
+            <h3>稳定性与成本：trace、重试、评测</h3>
+            <p>超时重试降级、并发与限流、token 成本控制、链路追踪与小型评测集</p>
+            <span class="deliver">产出：trace 面板 + 一份评测集</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="stage" id="s5">
+      <div class="stage-head">
+        <span class="stage-no">五</span>
+        <div>
+          <h2>落地与求职</h2>
+          <p>把学到的东西变成作品和机会</p>
+        </div>
+        <span class="stage-count">3 讲</span>
+      </div>
+      <div class="lessons">
+        <a class="lesson live" href="/agent/lesson-12.html">
+          <span class="no">12</span>
+          <div class="body">
+            <h3>安全边界：注入攻击与权限最小化</h3>
+            <p>prompt injection、工具权限、敏感操作二次确认、数据脱敏与内容过滤</p>
+            <span class="deliver">产出：威胁清单 + 一次安全加固</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-13.html">
+          <span class="no">13</span>
+          <div class="body">
+            <h3>实战：给你的小站做一个站长助理</h3>
+            <p>把整条链路串起来：问答、写文章、查数据，前端 Vue + 后端 Node + 上线部署</p>
+            <span class="deliver">产出：线上可用的 Agent</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+        <a class="lesson live" href="/agent/lesson-14.html">
+          <span class="no">14</span>
+          <div class="body">
+            <h3>作品集与面试：把能力讲清楚</h3>
+            <p>架构图、演示、能力矩阵、高频面试题，以及之后往哪个方向深入</p>
+            <span class="deliver">产出：一份可投递的作品集</span>
+          </div>
+          <span class="state">开讲 →</span>
+        </a>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>路线说明：前 11 讲打基础与工程能力，第 13 讲串成完整项目，第 14 讲做成作品集。</p>
+      <p>建议不要跳讲：后面每一讲都会复用前面写下的代码。</p>
+    </footer>
+  </main>
+</body>
+</html>

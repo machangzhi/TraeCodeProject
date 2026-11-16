@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 13 讲 · 实战：站长助理 · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 13 讲 · 阶段五 落地与求职</span>
+      <h1>实战：给你的小站做一个站长助理</h1>
+      <p class="desc">把前 12 讲的零件装成一个真正能用的产品，跑在你自己的服务器上。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、先划范围：做什么，不做什么</h2>
+      <p><strong>做</strong>：</p>
+      <ul>
+        <li>用自然语言查询文章统计与列表；</li>
+        <li>按标题或状态检索文章；</li>
+        <li>发起发布请求，人工确认后执行；</li>
+        <li>整个交互有流式输出、有错误提示、有成本上限。</li>
+      </ul>
+      <p><strong>不做</strong>（第一版明确砍掉）：</p>
+      <ul>
+        <li>多用户权限体系（先用管理员单角色跑通）；</li>
+        <li>自动改写文章正文；</li>
+        <li>跨会话长期记忆；</li>
+        <li>MCP 接入。</li>
+      </ul>
+      <div class="warn">
+        范围失控是这类项目最常见的死法。第一版只做"查 + 发"，两个工具就够。
+        跑通后再按第 8 讲加计划、按第 10 讲加 RAG。
+      </div>
+
+      <h2>二、架构</h2>
+      <pre><code>浏览器（聊天界面 + 确认弹窗）
+      │  SSE
+      ▼
+你的 Node 服务（Express 或原生 http）
+      │  ① 拼 system + 窗口历史
+      │  ② 调模型（stream）
+      │  ③ 执行只读工具 → 查 MySQL
+      │  ④ 写操作 → 返回 need_confirm，等前端确认
+      ▼
+MySQL / 模型 API</code></pre>
+      <p>一条铁律：<strong>浏览器永远不直接调模型</strong>。Key、工具、权限全在服务端。</p>
+
+      <h2>三、两个接口就够了</h2>
+      <table>
+        <thead>
+          <tr><th>接口</th><th>作用</th><th>要点</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>POST /api/chat</code></td>
+            <td>一轮对话，SSE 流式返回</td>
+            <td>事件分 delta / tool / confirm / done / error</td>
+          </tr>
+          <tr>
+            <td><code>POST /api/confirm</code></td>
+            <td>确认或取消待执行动作</td>
+            <td>confirmId 一次性，过期即失效</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>会话放在服务端（内存或 Redis），前端只传 <code>sessionId</code>。不要把完整历史交给前端保管。</p>
+
+      <h2>四、六个必须提前定的决策</h2>
+      <ol>
+        <li><strong>会话存储</strong>：内存 Map 起步，多实例再换 Redis；</li>
+        <li><strong>窗口长度</strong>：保留最近 12 条，超出的丢弃或摘要（第 7 讲）；</li>
+        <li><strong>工具边界</strong>：只读工具 3 个以内；写操作一律走确认；</li>
+        <li><strong>成本上限</strong>：单会话 token 预算 + 单轮 max_tokens；</li>
+        <li><strong>降级</strong>：模型不可用时给明确提示，不要静默失败；</li>
+        <li><strong>权限</strong>：至少区分"能看"和"能发"，管理员才能确认影响全站的写操作。</li>
+      </ol>
+
+      <h2>五、实现顺序（照着做）</h2>
+      <div class="task">
+        <h3>第 1 步：静态聊天页</h3>
+        <p>输入框 + 消息区 + 发送按钮，先不接模型，确认布局在手机上也正常。</p>
+        <h3>第 2 步：SSE 通道</h3>
+        <p>服务端先返回假的流（定时发几段文字），把前端读流与渲染调通。</p>
+        <h3>第 3 步：接模型</h3>
+        <p>换成真实调用，只做纯对话，不接工具。验证流式与错误提示。</p>
+        <h3>第 4 步：加只读工具</h3>
+        <p><code>search_articles</code>、<code>get_stats</code>，先在内存假数据上跑通，再换 SQL。</p>
+        <h3>第 5 步：加确认流</h3>
+        <p><code>publish_article</code> 只返回 need_confirm，前端弹窗，确认接口真正执行。</p>
+        <h3>第 6 步：加预算与 trace</h3>
+        <p>单会话 token 上限、最大步数、每次调用写 JSONL。</p>
+        <h3>第 7 步：接评测</h3>
+        <p>把第 11 讲的 8 条用例改成你的真实问题，跑一遍再上线。</p>
+        <h3>第 8 步：部署</h3>
+        <p>systemd 托管、nginx 反代 <code>/assistant/api/</code>、Key 走环境变量。</p>
+      </div>
+
+      <h2>六、上线前检查清单</h2>
+      <ul>
+        <li>Key 只在服务端环境变量里，代码与仓库里搜不到；</li>
+        <li>所有工具参数都做了类型与范围校验；</li>
+        <li>写操作必须先确认，确认框写清"做什么、影响哪条"；</li>
+        <li>单会话有 token 预算，超限有友好提示；</li>
+        <li>模型超时/限流有重试与降级，不会白屏；</li>
+        <li>trace 能按 sessionId 查到每一轮；</li>
+        <li>评测集跑过，通过率达到你的基线；</li>
+        <li>手机上能用，SSE 不被 nginx 缓冲。</li>
+      </ul>
+
+      <h2>七、本讲配套 Demo</h2>
+      <div class="task">
+        <h3>一个能跑的完整雏形</h3>
+        <p>
+          脚本在 <code>game/agent/demo/assistant.mjs</code>，单文件包含服务端、工具、确认流和聊天界面。
+          已本地验证：首页 200、缺参数返回 400、无效确认返回 404。
+        </p>
+        <pre><code>cd game\agent\demo
+$env:DEEPSEEK_API_KEY="你的key"
+node assistant.mjs
+:: 打开 http://localhost:8788</code></pre>
+        <p>可以试这两句：</p>
+        <ol>
+          <li>「现在各状态文章有多少？」——纯查询，看流式输出与工具日志</li>
+          <li>「把《2048 合并逻辑复盘》发布吧」——触发确认弹窗，点确认才真正发布</li>
+        </ol>
+        <p>代码里的 <code>ARTICLES</code> 是内存假数据，换成 SQL 查询就是真实产品。</p>
+      </div>
+
+      <h2>八、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：换成真实数据</h3>
+        <p>把三个工具的假数据换成 MySQL 查询，复用你 notes-admin 的库与鉴权中间件。</p>
+        <h3>任务 B：接登录</h3>
+        <p>用现有 JWT 识别用户，普通作者只能查询与发布自己的文章；管理员可操作全部。</p>
+        <h3>任务 C：部署上线</h3>
+        <p>放到 <code>/var/www/assistant</code>，systemd 托管，nginx 反代，验证 SSE 不被缓冲。</p>
+        <h3>任务 D：做成本面板</h3>
+        <p>从 trace.jsonl 汇总：今日调用次数、总 token、平均延迟、失败率，做成一个小页面。</p>
+      </div>
+
+      <h2>九、验收标准</h2>
+      <ul>
+        <li>在手机和电脑上都能流式对话，无白屏、无卡死。</li>
+        <li>查询结果与数据库一致，不编造数字。</li>
+        <li>发布必须经过确认；取消后数据不变。</li>
+        <li>单会话超预算会被拦截，并给出可理解的提示。</li>
+        <li>能从 sessionId 追到每一轮的工具调用与 token。</li>
+      </ul>
+
+      <h2>十、本讲常见坑</h2>
+      <ul>
+        <li><strong>工具直接返回整表</strong>：token 爆炸，模型也开始乱答。</li>
+        <li><strong>确认流做成"发消息就算确认"</strong>：模型说"已发布"但数据库没变。</li>
+        <li><strong>历史无限增长</strong>：几轮之后每句话都变慢变贵。</li>
+        <li><strong>nginx 开了缓冲</strong>：流式变成"憋三秒一次吐出"。</li>
+        <li><strong>没有 trace</strong>：用户说答错了，你无法复现。</li>
+      </ul>
+
+      <h2>十一、下一讲预告</h2>
+      <p>
+        第 14 讲收尾：把 13 讲做成作品集——README 怎么写、演示视频拍什么、
+        面试怎么讲清楚你的技术决策，以及投递前的能力核对表。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-12.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-14.html">下一讲：作品集与求职 →</a>
+    </nav>
+  </main>
+</body>
+</html>

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 4 讲 · Prompt 工程与结构化输出 · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 4 讲 · 阶段二 LLM 基本功</span>
+      <h1>Prompt 工程：让输出可控、可解析</h1>
+      <p class="desc">这一讲的目标很具体：让模型返回的东西，你的代码一定能 <code>JSON.parse</code> 出来。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、把 prompt 当"接口契约"，不是咒语</h2>
+      <p>
+        很多人写 prompt 像在许愿："请你认真一点""务必保证准确"。这类形容词对模型几乎没有约束力。
+        有效的 prompt 应该像一份接口文档：<strong>角色是什么、要做什么、不能做什么、输出长什么样、不知道时怎么办</strong>。
+      </p>
+      <blockquote>
+        判断一个 prompt 写得好不好，标准不是"读起来专业"，而是：换 5 个不同输入，输出结构是否一致、是否可被程序消费。
+      </blockquote>
+
+      <h2>二、system prompt 的五段式</h2>
+      <pre><code># 身份
+你是一个 xxx，服务对象是 xxx。
+
+# 任务
+输入 xxx，输出 xxx。
+
+# 规则
+1. 必须……
+2. 不得……
+3. 只能从以下枚举中选择……
+
+# 输出格式
+（给出精确到字段的 JSON 结构，或严格的模板）
+
+# 不确定时
+信息不足时不要猜，输出 xxx 标记，交给人工。</code></pre>
+      <p>三个要点：</p>
+      <ul>
+        <li><strong>规则用编号</strong>：模型对"列表"的遵循度明显高于一段散文；</li>
+        <li><strong>输出格式单独成段</strong>：最好直接给出可复制的 JSON 结构；</li>
+        <li><strong>必须写"不确定怎么办"</strong>：否则模型一定会编，这是幻觉的最大来源。</li>
+      </ul>
+
+      <h2>三、Few-shot：一正一反，胜过十句形容词</h2>
+      <p>示例是 prompt 里信息密度最高的部分，但要用对：</p>
+      <ul>
+        <li>给 <strong>1～3 个</strong>示例，不要给二十个；</li>
+        <li>最好给<strong>一正一反</strong>：一个合格输出 + 一个常见错误输出及原因；</li>
+        <li>示例必须和你要求的格式<strong>完全一致</strong>，否则模型会学走示例里的瑕疵。</li>
+      </ul>
+      <div class="warn">
+        坑：示例里带了"大约""可能"这种模糊表达，模型会原样模仿，输出也跟着模糊。
+        示例要当成"黄金样本"来挑。
+      </div>
+
+      <h2>四、结构化输出的三档可靠性</h2>
+      <table>
+        <thead>
+          <tr><th>方式</th><th>可靠性</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>只在 prompt 里口头要求 JSON</td>
+            <td>低</td>
+            <td>会夹解释、会加 markdown 围栏、会少字段，不能直接上线</td>
+          </tr>
+          <tr>
+            <td><code>response_format: json_object</code></td>
+            <td>中高</td>
+            <td>强制返回 JSON，但仍需本地校验；部分平台要求 prompt 里出现 "json" 字样</td>
+          </tr>
+          <tr>
+            <td>JSON Schema / 工具参数约束</td>
+            <td>最高</td>
+            <td>结构由 schema 定义，字段与枚举受限，第 5 讲 Function Calling 会用到</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>无论哪一档，<strong>本地校验都不能省</strong>。模型可能给你多一个字段、少一个括号，或者把布尔值写成字符串 "true"。</p>
+
+      <h2>五、解析 + 校验 + 重试的闭环</h2>
+      <p>线上可靠的做法是把这个闭环写成一个函数：</p>
+      <pre><code>第 1 次调用 → 解析(失败则反馈) → 校验(失败则反馈) → 第 2 次调用 → 仍失败则降级</code></pre>
+      <p>关键点：<strong>把校验错误原样告诉模型</strong>，比重新发一遍原始请求有效得多。</p>
+      <pre><code>messages.push({ role: "assistant", content: 上一次的错误输出 });
+messages.push({
+  role: "user",
+  content: `上面的结果有问题：${errors.join("；")}。请修正后重新输出完整 JSON。`,
+});</code></pre>
+      <p>最多重试 1～2 次，之后降级为"标记人工处理"。无限重试只会烧钱，还可能一直在同一个坑里打转。</p>
+
+      <h2>六、温度与长度的配合</h2>
+      <ul>
+        <li>抽取、分类、结构化：<code>temperature 0～0.2</code>，越稳越好；</li>
+        <li>创意写作：0.7～1.0；</li>
+        <li><code>max_tokens</code> 按字段规模给，别给 4000 让它有空间发挥；</li>
+        <li>需要"判断"字段（是否需复核）：让模型输出枚举，不要让它输出自然语言评价。</li>
+      </ul>
+
+      <h2>七、本讲配套 Demo</h2>
+      <div class="task">
+        <h3>一个真实的"文章分析器"</h3>
+        <p>
+          脚本在 <code>game/agent/demo/prompting.mjs</code>，把一段技术文章正文转成
+          <code>{ summary, tags, confidence, needReview }</code>，并演示了完整闭环：
+          五段式 system prompt → json_object 约束 → 本地校验（长度、枚举、类型）→ 失败反馈重试。
+        </p>
+        <pre><code>cd game\agent\demo
+$env:DEEPSEEK_API_KEY="你的key"
+node prompting.mjs</code></pre>
+      </div>
+
+      <h2>八、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：跑通并观察</h3>
+        <p>用 Demo 里的示例正文跑一遍，看最终 JSON。再把 <code>max_tokens</code> 调小到 200，看它输出被截断后你的闭环会怎么处理。</p>
+        <h3>任务 B：故意破坏</h3>
+        <p>把 system prompt 里的"只能从枚举中选择"删掉再跑，观察 tags 是否跑偏。这一步是让你亲身体会"约束"的作用。</p>
+        <h3>任务 C：加字段</h3>
+        <p>给输出加一个 <code>readingTime</code>（整数，估算阅读分钟数），补上对应的校验规则，确认模型和校验都能跟上。</p>
+        <h3>任务 D：接进站长助理</h3>
+        <p>把 <code>validate</code> 换成你项目里真实的字段要求（比如文章标题、分类、是否置顶），这就是第 13 讲的第一个工具。</p>
+      </div>
+
+      <h2>九、验收标准</h2>
+      <ul>
+        <li>连续换 3 篇不同正文，输出结构完全一致、全部通过本地校验。</li>
+        <li>能说出"口头要求 JSON"和 <code>json_object</code> 的差别，以及为什么还要本地校验。</li>
+        <li>能展示一次"故意给错格式 → 模型被反馈纠正"的完整过程。</li>
+        <li>prompt 里明确写了"信息不足时怎么办"。</li>
+      </ul>
+
+      <h2>十、本讲常见坑</h2>
+      <ul>
+        <li><strong>规则互相冲突</strong>：一条说"不超过 50 字"，另一条说"详细展开"，模型必然违反其中一条。</li>
+        <li><strong>示例带瑕疵</strong>：模型会忠实地模仿你的错误。</li>
+        <li><strong>只解析不校验</strong>：能 parse 不等于字段合法，非法枚举进了数据库就是事故。</li>
+        <li><strong>无限重试</strong>：两次修不好就人工介入，别让 Agent 卡死在一个坏输入上。</li>
+        <li><strong>把用户输入拼进 system</strong>：用户内容永远放 user 角色，第 12 讲会讲注入攻击。</li>
+      </ul>
+
+      <h2>十一、下一讲预告</h2>
+      <p>
+        第 5 讲让模型真正"会做事"：Function Calling。你定义工具，模型决定调哪个，
+        你负责执行并把结果回填给模型。这是"聊天机器人"和"Agent"的分界线。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-03.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-05.html">下一讲：Function Calling →</a>
+    </nav>
+  </main>
+</body>
+</html>

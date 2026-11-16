@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>站长助理</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #0f1116; color: #e6e8ee;
+      font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 40px; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .top h1 { font-size: 18px; margin: 0; }
+    .top a, .top button {
+      color: #8b93a7; text-decoration: none; background: none; border: 0;
+      cursor: pointer; font-size: 13px;
+    }
+    .hint { color: #8b93a7; font-size: 12px; margin-bottom: 12px; }
+
+    .panel {
+      background: #151821; border: 1px solid #232838; border-radius: 10px; padding: 16px;
+    }
+    .panel label { display: block; font-size: 12px; color: #8b93a7; margin-bottom: 4px; }
+    .panel input {
+      width: 100%; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px;
+      border: 1px solid #2a3042; background: #0f1116; color: #e6e8ee; outline: none;
+    }
+    .panel input:focus { border-color: #3b82f6; }
+    .btn {
+      padding: 10px 18px; border: 0; border-radius: 8px; background: #3b82f6;
+      color: #fff; cursor: pointer; font-size: 14px;
+    }
+    .btn:disabled { opacity: .5; cursor: default; }
+
+    #log {
+      height: 56vh; min-height: 260px; overflow: auto; background: #151821;
+      border: 1px solid #232838; border-radius: 10px; padding: 14px; white-space: pre-wrap;
+    }
+    .msg { margin: 8px 0; }
+    .user { color: #7cc4ff; }
+    .asst { color: #e6e8ee; }
+    .tool { color: #8b93a7; font-size: 12px; }
+    .confirm {
+      background: #2a2318; border: 1px solid #4a3b1e; padding: 10px;
+      border-radius: 8px; margin: 8px 0;
+    }
+    .confirm .t { margin-bottom: 8px; }
+    .confirm .btn { padding: 6px 14px; margin-right: 8px; font-size: 13px; }
+    .confirm .no { background: #333a4a; }
+
+    .bar { display: flex; gap: 8px; margin-top: 12px; }
+    #input {
+      flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #2a3042;
+      background: #151821; color: #e6e8ee; outline: none;
+    }
+    #send { padding: 10px 18px; border: 0; border-radius: 8px; background: #3b82f6; color: #fff; cursor: pointer; }
+    #send:disabled { opacity: .5; cursor: default; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h1>站长助理</h1>
+      <div>
+        <button id="logout" class="hidden">退出</button>
+        <a href="/">← 返回首页</a>
+      </div>
+    </div>
+
+    <section id="loginView" class="panel hidden">
+      <p class="hint">需要登录后使用。用你管理后台的账号即可。</p>
+      <label for="username">用户名</label>
+      <input id="username" autocomplete="username" placeholder="用户名" />
+      <label for="password">密码</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="密码" />
+      <button id="loginBtn" class="btn">登录</button>
+      <p id="loginError" class="tool"></p>
+    </section>
+
+    <section id="chatView" class="hidden">
+      <p class="hint">可以问：各状态文章有多少？把《某篇文章》提交审核。</p>
+      <div id="log"></div>
+      <div class="bar">
+        <input id="input" placeholder="输入问题，回车发送" />
+        <button id="send">发送</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const TOKEN_KEY = "notes_admin_token";
+    const SESSION_KEY = "assistant_session";
+    const $ = (id) => document.getElementById(id);
+    const loginView = $("loginView");
+    const chatView = $("chatView");
+    const log = $("log");
+    const input = $("input");
+    const sendBtn = $("send");
+    const logoutBtn = $("logout");
+
+    let busy = false;
+    const sessionId =
+      sessionStorage.getItem(SESSION_KEY) ||
+      (() => {
+        const id = "s-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        sessionStorage.setItem(SESSION_KEY, id);
+        return id;
+      })();
+
+    function token() { return localStorage.getItem(TOKEN_KEY) || ""; }
+
+    function showLogin() {
+      loginView.classList.remove("hidden");
+      chatView.classList.add("hidden");
+      logoutBtn.classList.add("hidden");
+    }
+
+    function showChat() {
+      loginView.classList.add("hidden");
+      chatView.classList.remove("hidden");
+      logoutBtn.classList.remove("hidden");
+    }
+
+    function add(cls, text) {
+      const el = document.createElement("div");
+      el.className = "msg " + cls;
+      el.textContent = text;
+      log.appendChild(el);
+      log.scrollTop = log.scrollHeight;
+      return el;
+    }
+
+    function setBusy(value) {
+      busy = value;
+      sendBtn.disabled = value;
+      input.disabled = value;
+    }
+
+    // ---------- 登录 ----------
+    async function login() {
+      const username = $("username").value.trim();
+      const password = $("password").value;
+      const error = $("loginError");
+      error.textContent = "";
+
+      if (!username || !password) {
+        error.textContent = "请输入用户名和密码";
+        return;
+      }
+
+      $("loginBtn").disabled = true;
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "登录失败");
+        localStorage.setItem(TOKEN_KEY, data.token);
+        showChat();
+        add("tool", "[已登录] " + (data.user.displayName || data.user.username));
+      } catch (err) {
+        error.textContent = err.message;
+      } finally {
+        $("loginBtn").disabled = false;
+      }
+    }
+
+    $("loginBtn").onclick = login;
+    $("password").onkeydown = (e) => { if (e.key === "Enter") login(); };
+    logoutBtn.onclick = () => {
+      localStorage.removeItem(TOKEN_KEY);
+      location.reload();
+    };
+
+    // ---------- 对话 ----------
+    function showConfirm(data) {
+      const box = document.createElement("div");
+      box.className = "confirm";
+      const title = document.createElement("div");
+      title.className = "t";
+      title.textContent =
+        (data.action === "approve" ? "准备发布《" : "准备提交审核《") + data.title + "》";
+      const yes = document.createElement("button");
+      yes.className = "btn";
+      yes.textContent = data.action === "approve" ? "确认发布" : "确认提交";
+      const no = document.createElement("button");
+      no.className = "btn no";
+      no.textContent = "取消";
+
+      box.appendChild(title);
+      box.appendChild(yes);
+      box.appendChild(no);
+      log.appendChild(box);
+      log.scrollTop = log.scrollHeight;
+
+      const reply = async (approve) => {
+        yes.disabled = true;
+        no.disabled = true;
+        try {
+          const res = await fetch("/api/assistant/confirm", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer " + token(),
+            },
+            body: JSON.stringify({ sessionId, confirmId: data.confirmId, approve }),
+          });
+          const result = await res.json();
+          if (!res.ok) throw new Error(result.error || "操作失败");
+          add("tool", approve ? "[已执行] 状态已更新为 " + result.status : "[已取消]");
+          add("tool", "若需继续操作，请重新提问。");
+        } catch (err) {
+          add("tool", "[错误] " + err.message);
+        } finally {
+          box.remove();
+        }
+      };
+
+      yes.onclick = () => reply(true);
+      no.onclick = () => reply(false);
+    }
+
+    async function ask(text) {
+      if (busy || !text.trim()) return;
+      setBusy(true);
+      input.value = "";
+      add("user", "我：" + text);
+
+      let current = null;
+      try {
+        const res = await fetch("/api/assistant/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + token(),
+          },
+          body: JSON.stringify({ sessionId, message: text }),
+        });
+
+        if (res.status === 401) {
+          localStorage.removeItem(TOKEN_KEY);
+          showLogin();
+          throw new Error("登录已失效，请重新登录");
+        }
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || "请求失败（" + res.status + "）");
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop();
+
+          for (const frame of frames) {
+            const eventMatch = frame.match(/^event: (.+)$/m);
+            const dataMatch = frame.match(/^data: (.+)$/m);
+            if (!eventMatch || !dataMatch) continue;
+
+            let data;
+            try {
+              data = JSON.parse(dataMatch[1]);
+            } catch {
+              continue;
+            }
+
+            if (eventMatch[1] === "delta") {
+              if (!current) current = add("asst", "助理：");
+              current.textContent += data.text;
+            } else if (eventMatch[1] === "tool") {
+              add("tool", "[工具] " + data.name + " → " + data.summary);
+            } else if (eventMatch[1] === "confirm") {
+              showConfirm(data);
+            } else if (eventMatch[1] === "error") {
+              add("tool", "[错误] " + data.message);
+            }
+          }
+          log.scrollTop = log.scrollHeight;
+        }
+      } catch (err) {
+        add("tool", "[错误] " + err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    sendBtn.onclick = () => ask(input.value);
+    input.onkeydown = (e) => { if (e.key === "Enter") ask(input.value); };
+
+    // ---------- 初始化 ----------
+    if (token()) {
+      showChat();
+    } else {
+      showLogin();
+    }
+  </script>
+</body>
+</html>

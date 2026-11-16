@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 7 讲 · 记忆与上下文 · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 7 讲 · 阶段三 Agent 内核</span>
+      <h1>记忆与上下文：会话、摘要与 RAG</h1>
+      <p class="desc">模型没有记忆，所谓"记得住"，全靠你在每次请求前拼好上下文。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、先接受一个事实：它真的记不住</h2>
+      <p>
+        模型是无状态的，每次请求都是独立的一次推理。你感觉它在"记得"，
+        只是因为你把历史一起发了过去。这带来三个直接后果：
+      </p>
+      <ul>
+        <li>聊得越久，请求越大、越慢、越贵；</li>
+        <li>窗口满了以后，最早的约束会被挤掉，模型开始"忘规则"；</li>
+        <li>关键信息被埋在大段历史里时，模型注意力会分散。</li>
+      </ul>
+      <p>所以记忆不是"存下来就行"，而是<strong>在有限的 token 里，放最有用的信息</strong>。</p>
+
+      <h2>二、三层记忆模型</h2>
+      <table>
+        <thead>
+          <tr><th>层</th><th>放什么</th><th>生命周期</th><th>存放位置</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>工作记忆</td>
+            <td>最近 N 条对话</td>
+            <td>本次会话</td>
+            <td>内存 / 前端状态</td>
+          </tr>
+          <tr>
+            <td>摘要记忆</td>
+            <td>旧对话压缩成的事实</td>
+            <td>本次会话（可跨轮）</td>
+            <td>内存 / 会话记录</td>
+          </tr>
+          <tr>
+            <td>长期记忆</td>
+            <td>用户偏好、身份、历史结论</td>
+            <td>跨会话</td>
+            <td>数据库 / 文件 / 向量库</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>三层的分工很清楚：工作记忆保细节，摘要记忆保脉络，长期记忆保事实。</p>
+
+      <h2>三、四种上下文策略，按场景选</h2>
+      <table>
+        <thead>
+          <tr><th>策略</th><th>做法</th><th>适合</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>滑动窗口</td><td>只保留最近 N 条</td><td>短对话、客服问答</td></tr>
+          <tr><td>裁剪工具结果</td><td>工具返回只留摘要或前几条</td><td>Agent 场景必做，工具结果最占 token</td></tr>
+          <tr><td>摘要压缩</td><td>旧历史让模型总结成一段事实</td><td>长会话、长任务</td></tr>
+          <tr><td>检索注入</td><td>按当前问题去查资料，只放命中片段</td><td>知识量大、内容会更新</td></tr>
+        </tbody>
+      </table>
+      <div class="warn">
+        最常见浪费：把工具的完整 JSON 原样塞进历史。
+        一次列表查询返回 30 条，token 直接翻几倍。裁剪它，比任何 prompt 优化都省钱。
+      </div>
+
+      <h2>四、摘要压缩怎么写</h2>
+      <p>摘要不是"缩句"，而是"保关键、丢过程"。告诉模型保留这四类：</p>
+      <ol>
+        <li>用户的目标与约束；</li>
+        <li>已经确认的结论与数据；</li>
+        <li>未完成的事项；</li>
+        <li>用户的偏好与禁忌。</li>
+      </ol>
+      <p>实现上常见两种：</p>
+      <ul>
+        <li><strong>滚动摘要</strong>：每次把"旧摘要 + 新对话"合并成新摘要，Demo 用的就是这种；</li>
+        <li><strong>分层摘要</strong>：每 10 轮压一层，再多轮压成更高层，适合超长任务。</li>
+      </ul>
+
+      <h2>五、长期记忆：什么时候写、怎么写</h2>
+      <p>
+        长期记忆不能"什么都存"，否则检索时全是噪音。触发写入的常见时机：
+        用户明确说"记住"、用户纠正你的事实、任务产生了可复用的结论。
+      </p>
+      <p>两条工程要求：</p>
+      <ul>
+        <li><strong>结构化</strong>：存 <code>{ key, value, updatedAt }</code>，不要存整段聊天；</li>
+        <li><strong>可覆盖</strong>：同一事实更新时覆盖旧值，避免"用户先说 A 后说 B，模型两个都信"。</li>
+      </ul>
+
+      <h2>六、什么时候该上 RAG</h2>
+      <p>判断标准很简单：</p>
+      <ul>
+        <li>资料总量小（十几条）、更新少 → <strong>直接拼进 system</strong>，别搞检索；</li>
+        <li>资料多、会变、还要引用出处 → <strong>检索</strong>，只放命中的 2～4 段；</li>
+        <li>资料是用户私有的且实时变化 → 检索 + 权限过滤，不能靠模型记。</li>
+      </ul>
+      <p>
+        检索的基本链路：切分文档 → 建立索引（向量或关键词）→ 按问题召回 topK →
+        把片段与出处一起注入 prompt。第 10 讲会把这条链路做工程化。
+      </p>
+      <p>
+        本讲 Demo 用二元字片段（bigram）算相似度，没有调用 embedding 接口。
+        目的不是替代向量检索，而是让你先看清"召回 → 注入 → 回答"的骨架。
+      </p>
+
+      <h2>七、本讲配套 Demo</h2>
+      <div class="task">
+        <h3>三层记忆 + 极简检索</h3>
+        <p>脚本在 <code>game/agent/demo/memory.mjs</code>，交互式：</p>
+        <pre><code>cd game\agent\demo
+$env:DEEPSEEK_API_KEY="你的key"
+node memory.mjs</code></pre>
+        <p>试试这三句，观察日志里的不同行为：</p>
+        <ol>
+          <li><code>记住 我偏好用 TypeScript</code> → 写入长期记忆，生成 memory.json</li>
+          <li><code>发布文章的流程是什么</code> → 检索命中 rule-publish，注入相关资料</li>
+          <li>连续聊 8 轮以上 → 触发摘要压缩，看到 <code>[摘要已更新]</code></li>
+        </ol>
+        <p>退出后重新启动，再问"我偏好什么语言"，验证长期记忆跨会话生效。</p>
+      </div>
+
+      <h2>八、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：观察窗口与摘要</h3>
+        <p>把 <code>WINDOW_SIZE</code> 改成 2，连续聊几轮，看摘要是否频繁更新、回答是否还连贯。</p>
+        <h3>任务 B：加一条长期记忆</h3>
+        <p>在 memory.json 里手工加一条事实，重启后直接提问，确认它被注入并影响回答。</p>
+        <h3>任务 C：换检索方式</h3>
+        <p>把 bigram 相似度换成"包含关键词即命中"，对比召回结果差异，理解为什么真实项目要用向量。</p>
+        <h3>任务 D：裁剪工具结果</h3>
+        <p>回到第 6 讲的 Agent，把工具返回的数组截断到前 5 条，观察 token 变化。</p>
+      </div>
+
+      <h2>九、验收标准</h2>
+      <ul>
+        <li>能说清三层记忆各自负责什么，什么时候该用哪层。</li>
+        <li>连续对话超过窗口长度后，回答仍然连贯，且能在日志里看到摘要更新。</li>
+        <li>重启后用户偏好仍然生效。</li>
+        <li>能解释"资料少就别上 RAG"的原因。</li>
+      </ul>
+
+      <h2>十、本讲常见坑</h2>
+      <ul>
+        <li><strong>只做滑窗不做摘要</strong>：聊久了就失忆，还丢掉了早期约束。</li>
+        <li><strong>摘要写得太长</strong>：压缩后仍占大量 token，等于没压。</li>
+        <li><strong>长期记忆不覆盖</strong>：新旧事实并存，模型行为自相矛盾。</li>
+        <li><strong>检索不设阈值</strong>：没命中硬塞两段无关内容，反而干扰回答。</li>
+        <li><strong>把隐私写进记忆</strong>：长期记忆要能删、能查、能按用户隔离。</li>
+      </ul>
+
+      <h2>十一、下一讲预告</h2>
+      <p>
+        第 8 讲从"单步循环"升级到"多步计划"：任务拆解、串并行编排、
+        子 Agent 分工，以及哪些步骤必须停下来等人确认。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-06.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-08.html">下一讲：规划与多步任务 →</a>
+    </nav>
+  </main>
+</body>
+</html>

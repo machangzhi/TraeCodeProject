@@ -56,8 +56,32 @@
   /* ---------- 尺寸与绘制 ---------- */
 
   function resize() {
-    var rect = canvas.parentElement.getBoundingClientRect();
-    cssSize = Math.max(200, Math.floor(rect.width));
+    var wrap = canvas.parentElement;
+    var app = wrap.parentElement;
+
+    // 先还原容器宽度，再测量当前布局下可用的最大边长
+    wrap.style.width = "100%";
+    wrap.style.height = "";
+    var maxByWidth = wrap.getBoundingClientRect().width;
+
+    // 同一列中除棋盘外其他元素占用的高度 + 间距 + 页面内边距
+    var gap = parseFloat(getComputedStyle(app).rowGap) || 0;
+    var others = 0, count = 0;
+    for (var i = 0; i < app.children.length; i++) {
+      if (app.children[i] === wrap) continue;
+      others += app.children[i].getBoundingClientRect().height;
+      count++;
+    }
+    var bodyStyle = getComputedStyle(document.body);
+    var paddingY = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
+    var maxByHeight = window.innerHeight - others - gap * count - paddingY;
+
+    // 取宽度与高度两个约束的较小值，保证移动端一屏摆得下
+    var side = Math.max(220, Math.floor(Math.min(maxByWidth, maxByHeight, 560)));
+    wrap.style.width = side + "px";
+    wrap.style.height = side + "px";
+
+    cssSize = side;
     dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(cssSize * dpr);
     canvas.height = Math.round(cssSize * dpr);

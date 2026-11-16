@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小游戏 · 我的小站</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <a class="back-home" href="/">← 返回首页</a>
+
+    <header class="header">
+      <h1>小游戏</h1>
+      <p class="subtitle">闲来两局，随手开局</p>
+    </header>
+
+    <section class="grid" aria-label="游戏列表">
+      <a class="card" href="/games/gomoku/">
+        <span class="icon" aria-hidden="true">⚫</span>
+        <span class="body">
+          <span class="name">五子棋</span>
+          <span class="desc">双人对战 / 人机对弈，支持悔棋与棋谱导入导出</span>
+        </span>
+        <span class="status">开玩 →</span>
+      </a>
+
+      <a class="card" href="/games/2048/">
+        <span class="icon amber" aria-hidden="true">🔢</span>
+        <span class="body">
+          <span class="name">2048</span>
+          <span class="desc">滑动合并相同数字，挑战 2048 与更高分</span>
+        </span>
+        <span class="status">开玩 →</span>
+      </a>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 9 讲 · 框架与 MCP · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 9 讲 · 阶段四 工程化</span>
+      <h1>框架与 MCP：选型与工具标准化</h1>
+      <p class="desc">你已经手写过循环，现在才有资格判断：哪些框架值得用，哪些抽象是在添乱。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、先回答一个问题：你需不需要框架</h2>
+      <p>判断标准不是"哪个火"，而是这三条：</p>
+      <table>
+        <thead>
+          <tr><th>情况</th><th>结论</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>单 Agent、工具不超过 8 个、不需要持久化状态</td><td>裸写足够，100～200 行</td></tr>
+          <tr><td>需要流式 + 前端集成（Vue/React）</td><td>Vercel AI SDK 值得引入</td></tr>
+          <tr><td>多步骤、需要中断恢复、人工审批、状态持久化</td><td>考虑 LangGraph 这类图/状态机方案</td></tr>
+          <tr><td>RAG 是核心、文档量大且要引用</td><td>LlamaIndex 或专门检索方案</td></tr>
+          </tbody>
+      </table>
+      <p>
+        框架的价值是<strong>把状态、重试、流式这些脏活封装好</strong>；
+        代价是<strong>出错时你要读它的源码，版本升级会破坏你的调用方式</strong>。
+        你的裸写经验就是为了在代价出现时不慌。
+      </p>
+
+      <h2>二、主流方案的取舍</h2>
+      <table>
+        <thead>
+          <tr><th>方案</th><th>强项</th><th>代价</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Vercel AI SDK</td>
+            <td>流式与前端集成极顺，TypeScript 友好，工具调用开箱即用</td>
+            <td>复杂多步编排能力有限，重度依赖它时容易被它的抽象绑住</td>
+          </tr>
+          <tr>
+            <td>LangChain.js</td>
+            <td>生态最广，加载器/检索/工具都有现成实现</td>
+            <td>抽象层多，报错栈很深，出问题难定位</td>
+          </tr>
+          <tr>
+            <td>LangGraph</td>
+            <td>显式状态图，支持中断恢复、人工审批、循环控制</td>
+            <td>概念多（节点/边/状态/检查点），小任务杀鸡用牛刀</td>
+          </tr>
+          <tr>
+            <td>LlamaIndex</td>
+            <td>RAG 全链路成熟，切分、索引、检索、引用一条龙</td>
+            <td>偏数据侧，做通用 Agent 不如前两者顺手</td>
+          </tr>
+          <tr>
+            <td>自研</td>
+            <td>完全可控，调试成本最低，token 与延迟可精确优化</td>
+            <td>状态持久化、流式、重试都要自己写</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="warn">
+        一条实用建议：<strong>先用裸写跑通业务，再按痛点引入框架</strong>。
+        上来就用 LangGraph 的人，往往说不清自己的状态机到底解决了什么问题。
+      </div>
+
+      <h2>三、MCP 解决的是什么问题</h2>
+      <p>
+        你的每个项目都在重复写工具：查文章、读文件、调 GitHub。换个产品就要重写一遍。
+        MCP（Model Context Protocol）把这些能力抽象成<strong>标准化的服务</strong>：
+        工具作者写一次 server，任何支持 MCP 的客户端（IDE、桌面端、你自己的 Agent）都能接。
+      </p>
+      <pre><code>你的 Agent（MCP Client）
+        │  JSON-RPC（stdio 或 HTTP）
+        ▼
+MCP Server（暴露 tools / resources / prompts）
+        │
+        ▼
+文件系统、数据库、第三方 API……</code></pre>
+      <p>三个核心概念：</p>
+      <ul>
+        <li><strong>tools</strong>：可被模型调用的动作，带参数 schema；</li>
+        <li><strong>resources</strong>：可被读取的数据（文件、记录），由客户端决定何时放进上下文；</li>
+        <li><strong>prompts</strong>：可复用的提示词模板，由用户主动触发。</li>
+      </ul>
+
+      <h2>四、一个最小 MCP Server</h2>
+      <p>装依赖（一次即可）：</p>
+      <pre><code>mkdir mcp-demo &amp;&amp; cd mcp-demo
+npm init -y
+npm i @modelcontextprotocol/sdk zod</code></pre>
+      <p>写一个暴露文章查询能力的 server：</p>
+      <pre><code>import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+
+const ARTICLES = [
+  { title: "nginx 反代踩坑记录", status: "approved" },
+  { title: "前端转 Agent 开发路线", status: "pending" },
+];
+
+const server = new McpServer({ name: "articles", version: "1.0.0" });
+
+server.registerTool(
+  "search_articles",
+  {
+    description: "按状态搜索文章标题",
+    inputSchema: {
+      status: z.enum(["draft", "pending", "approved", "rejected"]).optional(),
+    },
+  },
+  async ({ status }) => {
+    const list = status ? ARTICLES.filter((a) =&gt; a.status === status) : ARTICLES;
+    return {
+      content: [{ type: "text", text: JSON.stringify(list) }],
+    };
+  }
+);
+
+await server.connect(new StdioServerTransport());</code></pre>
+      <p>
+        关键点：<strong>server 不负责决策</strong>，它只提供能力与 schema。
+        模型怎么用、什么时候用，仍然是客户端和 prompt 的事。
+      </p>
+      <p>调试方式（官方 Inspector，无需接入任何 IDE）：</p>
+      <pre><code>npx @modelcontextprotocol/inspector node server.mjs</code></pre>
+
+      <h2>五、MCP 的适用边界</h2>
+      <ul>
+        <li><strong>适合</strong>：能力需要被多个客户端复用；工具逻辑独立于业务；想接入成熟生态（文件、数据库、GitHub）。</li>
+        <li><strong>不适合</strong>：只服务一个产品的内部工具；对延迟极敏感（多一层进程通信）；权限模型还没想清。</li>
+      </ul>
+      <p>
+        注意 stdio 模式下 server 是一个子进程，日志千万别往 stdout 打，会污染 JSON-RPC 通道，
+        要打就打到 stderr。这是新手最常见的"MCP 连不上"原因。
+      </p>
+
+      <h2>六、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：写一个自己的 MCP Server</h3>
+        <p>把第 8 讲的 <code>search_articles</code> 和 <code>get_article_detail</code> 包成 MCP 工具，用 Inspector 调通。</p>
+        <h3>任务 B：写选型决策表</h3>
+        <p>
+          针对你的站长助理，列出需要的 5 个能力（流式、多步、中断恢复、工具复用、RAG），
+          给每个能力标注"裸写 / Vercel AI SDK / LangGraph"哪个最省事，并说明理由。
+        </p>
+        <h3>任务 C：读一份源码</h3>
+        <p>挑一个框架，找到它"工具调用回合"的实现位置，对照第 5 讲的消息追加顺序，确认自己真的看懂了。</p>
+        <h3>任务 D：评估迁移成本</h3>
+        <p>写出"若把现有裸写 Agent 迁到 LangGraph，需要改哪些文件、状态怎么持久化"，不超过 10 行。</p>
+      </div>
+
+      <h2>七、验收标准</h2>
+      <ul>
+        <li>能用三条判断标准说明自己项目该不该上框架。</li>
+        <li>能说清 MCP 的 client / server 分工，以及 tools 与 resources 的区别。</li>
+        <li>自己的 MCP server 能被 Inspector 成功调用。</li>
+        <li>能说出至少两个"MCP 不适合用"的场景。</li>
+      </ul>
+
+      <h2>八、本讲常见坑</h2>
+      <ul>
+        <li><strong>为用而用</strong>：业务还没跑通就搭框架，最后在框架里调试框架。</li>
+        <li><strong>日志打 stdout</strong>：stdio 模式下直接破坏协议通道。</li>
+        <li><strong>工具一次暴露太多</strong>：模型选择准确率下降，按场景分组。</li>
+        <li><strong>把权限交给 server</strong>：MCP server 只给能力，鉴权与授权仍要在你的后端做。</li>
+        <li><strong>忽略版本</strong>：框架 API 变动频繁，锁版本、写升级预案。</li>
+      </ul>
+
+      <h2>九、下一讲预告</h2>
+      <p>
+        第 10 讲把 RAG 做成工程：文档怎么切、索引怎么建、召回怎么调、
+        引用怎么溯源，最后接到你自己的笔记数据上。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-08.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-10.html">下一讲：RAG 工程化 →</a>
+    </nav>
+  </main>
+</body>
+</html>

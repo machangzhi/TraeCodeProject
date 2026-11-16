@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 2 讲 · 摸透大模型 · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 2 讲 · 阶段一 认知校准</span>
+      <h1>摸透大模型：token、上下文与成本</h1>
+      <p class="desc">这讲结束后，你能算出一次对话花了多少钱，也能解释它为什么"记不住"。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、一次调用到底发生了什么</h2>
+      <p>你发一个 HTTP 请求过去，服务端做的事大致是：</p>
+      <ol>
+        <li>把你的 <code>messages</code> 按模型的分词规则切成 token 序列；</li>
+        <li>把 token 序列送进模型做前向计算；</li>
+        <li>模型一个 token 一个 token 地"续写"出回答，直到遇到停止条件；</li>
+        <li>把文本、结束原因、以及 <code>usage</code>（token 用量）一起返回给你。</li>
+      </ol>
+      <p>
+        关键认知：<strong>模型是无状态的</strong>。它不记得你上一次说过什么，所谓"多轮对话"，
+        是你每一轮都把完整历史重新发过去。所以聊得越久，每次请求越大、越贵、越慢。
+      </p>
+
+      <h2>二、token：模型世界的计量单位</h2>
+      <p>token 不是字，也不是词，而是"子词片段"。大致感受：</p>
+      <ul>
+        <li>中文：<strong>1 个 token 大约 1～2 个汉字</strong>（不同模型有差异，别背固定比例）</li>
+        <li>英文：约 4 个字符 ≈ 1 token</li>
+        <li>代码与符号：比自然语言更碎，同样长度会更贵</li>
+      </ul>
+      <p>它的三重身份，决定了你必须重视它：</p>
+      <table>
+        <thead>
+          <tr><th>用途</th><th>含义</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>计费单位</td><td>输入 token 和输出 token 分别计价，输出通常更贵</td></tr>
+          <tr><td>上下文单位</td><td>上下文窗口按 token 计，不是按字数计</td></tr>
+          <tr><td>截断单位</td><td>超限时被截掉的是 token，往往是最早的系统提示或历史</td></tr>
+        </tbody>
+      </table>
+
+      <h2>三、上下文窗口：一个总预算</h2>
+      <p>
+        窗口 = 输入 + 输出共用的一份总额度（常见从 32K 到 128K 不等，看模型）。
+        超出会发生两种事：
+      </p>
+      <ul>
+        <li><strong>直接报错</strong>：请求被拒，错误信息里通常写着 context length exceeded；</li>
+        <li><strong>静默截断</strong>：服务端悄悄丢掉最早的内容，模型表现正常但"失忆"。</li>
+      </ul>
+      <div class="warn">
+        这就是为什么第 7 讲要专门讲记忆：靠无限堆历史是不可行的，费用线性上涨、质量反而下降。
+      </div>
+
+      <h2>四、消息结构与角色分工</h2>
+      <table>
+        <thead>
+          <tr><th>角色</th><th>放什么</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>system</code></td><td>身份、规则、边界、输出格式。这是你最该认真写的地方</td></tr>
+          <tr><td><code>user</code></td><td>用户这一轮说的话</td></tr>
+          <tr><td><code>assistant</code></td><td>模型之前的回答（多轮历史里回填）</td></tr>
+          <tr><td><code>tool</code></td><td>工具执行结果（第 5 讲会用到）</td></tr>
+        </tbody>
+      </table>
+      <p>一个常见误区：把规则写进 user 消息里。规则请放 system，用户输入里塞规则容易被覆盖。</p>
+
+      <h2>五、参数怎么调</h2>
+      <table>
+        <thead>
+          <tr><th>参数</th><th>作用</th><th>建议</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>temperature</code></td><td>随机性，越高越发散</td><td>抽取事实/调工具用 0～0.3；创意写作 0.7～1.0</td></tr>
+          <tr><td><code>top_p</code></td><td>另一种随机性控制</td><td>与 temperature 二选一调，别同时大改</td></tr>
+          <tr><td><code>max_tokens</code></td><td>限制输出长度</td><td>必设，防止跑飞和账单失控</td></tr>
+          <tr><td><code>stream</code></td><td>边生成边返回</td><td>面向用户的产品一律开，第 3 讲实现</td></tr>
+          <tr><td><code>response_format</code></td><td>约束 JSON 输出</td><td>需要程序解析时开，第 4 讲展开</td></tr>
+        </tbody>
+      </table>
+      <p>
+        注意：<strong>temperature = 0 也不代表完全确定</strong>。底层并行计算和硬件调度会带来微小差异，
+        所以关键结果依然要做校验与重试。
+      </p>
+
+      <h2>六、算一笔账</h2>
+      <p>成本公式很简单：</p>
+      <pre><code>本次费用 = 输入 token 数 × 输入单价 + 输出 token 数 × 输出单价</code></pre>
+      <p>
+        假设（仅用于理解算法）：输入 ¥1 / 百万 token，输出 ¥2 / 百万 token。
+        一次问答：输入 800 token（含 system 与历史）、输出 300 token，费用约 <code>0.0008 + 0.0006 ≈ ¥0.0014</code>。
+        看起来便宜，但 20 轮对话里历史每轮都要重发：
+      </p>
+      <ul>
+        <li>第 1 轮输入 800，第 10 轮可能 4000，第 20 轮可能 9000；</li>
+        <li>累计输入 token 大致是平方级增长，不是线性；</li>
+        <li>Agent 一轮任务可能调用 5～15 次模型，再乘上去。</li>
+      </ul>
+      <p>所以真实项目的三件事：设 <code>max_tokens</code>、压缩历史、给 Agent 设"最多跑几轮"的预算。</p>
+
+      <h2>七、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：拿一个 API Key</h3>
+        <p>
+          选一个 OpenAI 兼容的国内平台（DeepSeek、通义、Kimi、豆包等均可），注册并创建 Key。
+          规则只有一条：<strong>Key 只放后端环境变量，永远不要进前端代码或 Git</strong>。
+        </p>
+        <h3>任务 B：跑通第一次调用</h3>
+        <p>Node 18+ 自带 fetch，不需要装依赖。新建 <code>first-call.mjs</code>：</p>
+        <pre><code>const res = await fetch("https://api.deepseek.com/chat/completions", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+  },
+  body: JSON.stringify({
+    model: "deepseek-chat",
+    messages: [
+      { role: "system", content: "你是一个简洁的中文助手，回答不超过三句。" },
+      { role: "user", content: "用三句话解释什么是 token。" },
+    ],
+    temperature: 0.3,
+    max_tokens: 300,
+  }),
+});
+
+const data = await res.json();
+console.log("回答：", data.choices[0].message.content);
+console.log("用量：", data.usage);</code></pre>
+        <p>运行（PowerShell）：</p>
+        <pre><code>$env:DEEPSEEK_API_KEY="你的key"
+node first-call.mjs</code></pre>
+        <h3>任务 C：观察 token 变化</h3>
+        <p>把 system 里的"不超过三句"删掉、把问题加长，各跑一次，对比 <code>usage</code> 里的数字。
+           再把中文问题换成英文问同样内容，看看差异。</p>
+        <h3>任务 D：填一张模型对照表</h3>
+        <p>列：模型 / 输入单价 / 输出单价 / 上下文窗口 / 适合什么场景 / 你打算用它做什么。</p>
+      </div>
+
+      <h2>八、验收标准</h2>
+      <ul>
+        <li>能打印出 <code>usage</code>，并说出 <code>prompt_tokens</code> 与 <code>completion_tokens</code> 分别是什么。</li>
+        <li>能用一次真实的 usage 数字，算出这一次调用的费用。</li>
+        <li>能解释上下文溢出时会发生什么，以及为什么不能靠"无限加历史"做记忆。</li>
+        <li>有一张模型对照表，明确自己项目先用哪个模型。</li>
+      </ul>
+
+      <h2>九、本讲常见坑</h2>
+      <ul>
+        <li><strong>Key 泄露</strong>：写进前端、提交到 Git、贴进聊天记录，都算泄露，发现即作废重建。</li>
+        <li><strong>不设 max_tokens</strong>：模型偶尔会写长文，一次就把预算烧掉。</li>
+        <li><strong>以为便宜就可以随便调</strong>：Agent 是循环调用，单次便宜不代表整体便宜。</li>
+        <li><strong>把 token 当字数</strong>：中文、代码、符号的换算都不同。</li>
+      </ul>
+
+      <h2>十、下一讲预告</h2>
+      <p>
+        第 3 讲把这次调用做成一个真正能用的界面：流式输出、逐字渲染、可中断、错误可恢复。
+        你那套前端本事，这讲终于能直接用上了。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-01.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-03.html">下一讲：流式输出到前端 →</a>
+    </nav>
+  </main>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 10 讲 · RAG 工程化 · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 10 讲 · 阶段四 工程化</span>
+      <h1>RAG 工程化：切分、检索与引用</h1>
+      <p class="desc">让模型回答"你自己的数据"，并且每句话都能查到出处。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、RAG 到底在解决什么</h2>
+      <p>
+        模型的知识停留在训练时，不知道你写过的笔记、你站点的规则、你后台的数据。
+        把资料塞进 prompt 当然可行，但资料一多就撞上下文上限、成本也失控。
+      </p>
+      <p>RAG 的思路是：<strong>先查，再答</strong>。只把与问题最相关的几段资料放进 prompt。</p>
+      <pre><code>采集 → 切分 → 索引 → 召回 → 生成（+ 引用）</code></pre>
+      <p>五个环节里，最容易做错的是切分和召回，而不是模型。</p>
+
+      <h2>二、切分：决定检索质量的地基</h2>
+      <p>切分的目标是"每块自成一段完整语义"，常见三种策略：</p>
+      <table>
+        <thead>
+          <tr><th>策略</th><th>做法</th><th>适合</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>按段落</td><td>以空行/标题为界，块大小自然</td><td>结构清晰的文档、笔记</td></tr>
+          <tr><td>按固定长度</td><td>每 200～500 字一刀</td><td>无结构的纯文本</td></tr>
+          <tr><td>递归切分</td><td>先按章节，再按段落，超长再按句</td><td>长文档、手册</td></tr>
+        </tbody>
+      </table>
+      <p>两个必备细节：</p>
+      <ul>
+        <li><strong>重叠</strong>：相邻块保留 10%～20% 的重叠，避免关键句正好被切断；</li>
+        <li><strong>元数据</strong>：每块带 <code>docId</code>、<code>title</code>、<code>块序号</code>，后续引用要能溯源到这里。</li>
+      </ul>
+      <div class="warn">
+        块太大：检索命中后塞进上下文的内容冗余，还会稀释重点。
+        块太小：一句话被拆散，模型看不到上下文。先按 150～300 字起步，再按效果调。
+      </div>
+
+      <h2>三、索引：关键词还是向量</h2>
+      <table>
+        <thead>
+          <tr><th>方式</th><th>优点</th><th>缺点</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>关键词 / BM25</td><td>无需额外服务、精确匹配强、可解释</td><td>同义词与口语查询召回差</td></tr>
+          <tr><td>向量检索</td><td>语义相近也能召回，支持跨表述</td><td>需要 embedding 服务，成本与延迟增加</td></tr>
+          <tr><td>混合检索</td><td>两者分数融合，工业界主流</td><td>实现复杂，需要调权重与重排</td></tr>
+        </tbody>
+      </table>
+      <p>
+        本讲 Demo 用 bigram 相似度充当"关键词派"的代表，接口和向量检索一致：
+        输入 query，输出带分数的块列表。你后面换成 embedding，只需要替换 <code>retrieve</code> 内部。
+      </p>
+
+      <h2>四、召回：topK 与阈值</h2>
+      <p>两个参数必须调，不能拍脑袋：</p>
+      <ul>
+        <li><strong>topK</strong>：放几块进去。3～5 块通常够，多了反而干扰；</li>
+        <li><strong>阈值</strong>：低于分数线就当作没命中，宁可不答也不要硬塞。</li>
+      </ul>
+      <p>
+        Demo 把分数按长度做了归一化（除以两边的几何平均长度），
+        否则长块会天然占优，这是关键词检索最常见的偏差。
+      </p>
+      <p>进阶手段（第 11 讲评测时再用）：召回 10 块，用重排模型挑出 3 块。</p>
+
+      <h2>五、生成：三条硬规则</h2>
+      <ol>
+        <li><strong>只依据资料</strong>：prompt 里明确"不得编造资料以外的内容"；</li>
+        <li><strong>强制引用</strong>：每个结论标注来源编号，例如 [1]；</li>
+        <li><strong>允许拒答</strong>：资料不足时直接说"资料未覆盖"，不要推测。</li>
+      </ol>
+      <p>
+        没有第三条的 RAG 最容易出事故：模型会用常识补全缺失信息，用户以为那是文档里写的。
+      </p>
+
+      <h2>六、引用溯源：让答案可核查</h2>
+      <p>
+        引用不只是给个编号。界面上要能点开原文，后端要知道每个编号对应哪一块。
+        所以块 id 的设计很重要，本讲用 <code>docId#序号</code>，例如 <code>review#2</code>。
+      </p>
+      <p>
+        再加一步工程动作：回答生成后，把"本次实际使用的资料"单独列出来。
+        这样你能核对模型有没有引用不存在的来源——这是 RAG 上线前的必查项。
+      </p>
+
+      <h2>七、数据更新与删除</h2>
+      <p>知识库不是一次建好就完事，两个场景必须处理：</p>
+      <ul>
+        <li><strong>增量</strong>：新文章发布后追加索引，按 docId 去重；</li>
+        <li><strong>删除</strong>：文章下架或被删，索引里的块必须同步删除，否则会答出已不存在的内容。</li>
+      </ul>
+      <p>简单做法：每次重建整库；数据量大时按 docId 做增量与删除，并记录索引版本。</p>
+
+      <h2>八、本讲配套 Demo</h2>
+      <div class="task">
+        <h3>四篇站内文档 → 切块 → 召回 → 带引用回答</h3>
+        <p>脚本在 <code>game/agent/demo/rag.mjs</code>，资料在 <code>docs.json</code>：</p>
+        <pre><code>cd game\agent\demo
+$env:DEEPSEEK_API_KEY="你的key"
+node rag.mjs
+node rag.mjs "站点静态资源为什么必须带版本参数"
+node rag.mjs "今天天气怎么样"</code></pre>
+        <p>
+          第三个问题会命中不了阈值，走"资料未覆盖"的拒答路径——这是本讲最重要的验收点。
+        </p>
+      </div>
+
+      <h2>九、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：调切分参数</h3>
+        <p>把 <code>CHUNK_SIZE</code> 改成 80 和 400，各跑同一个问题，对比召回块与回答质量。</p>
+        <h3>任务 B：换你自己的数据</h3>
+        <p>用你笔记模块里 3 篇真实文章的正文替换 docs.json，验证真实数据下的效果。</p>
+        <h3>任务 C：加一条拒答规则</h3>
+        <p>让模型在"资料只覆盖一部分"时，先回答能回答的，再明确列出缺失的部分。</p>
+        <h3>任务 D：升级为向量检索</h3>
+        <p>用任意 embedding 接口把块向量化，把相似度换成余弦，对比关键词版在口语提问下的召回差异。</p>
+      </div>
+
+      <h2>十、验收标准</h2>
+      <ul>
+        <li>能画出 RAG 五个环节，并说清切分对召回的影响。</li>
+        <li>能解释 topK 与阈值的作用，知道为什么不能无脑多塞。</li>
+        <li>回答里带引用编号，且后端能反查到具体块。</li>
+        <li>无关问题会拒答，而不是编造。</li>
+      </ul>
+
+      <h2>十一、本讲常见坑</h2>
+      <ul>
+        <li><strong>只按字数切</strong>：句子被腰斩，召回后模型读不懂。</li>
+        <li><strong>不留重叠</strong>：跨段的关键信息刚好落在切口上。</li>
+        <li><strong>无阈值</strong>：任何问题都硬塞三块资料，答案被误导。</li>
+        <li><strong>引用只写在 prompt</strong>：模型可能引用不存在的编号，必须程序校验。</li>
+        <li><strong>索引不删</strong>：下架内容仍会被答出来，属于严重的数据一致性问题。</li>
+      </ul>
+
+      <h2>十二、下一讲预告</h2>
+      <p>
+        第 11 讲做评测与可观测：怎么量化"这版比上版好"，
+        trace 怎么记，评测集怎么建，以及失败样本怎么变成回归测试。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-09.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-11.html">下一讲：评测与可观测 →</a>
+    </nav>
+  </main>
+</body>
+</html>

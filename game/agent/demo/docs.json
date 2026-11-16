@@ -1,0 +1,22 @@
+[
+  {
+    "id": "deploy",
+    "title": "站点部署与 nginx 配置",
+    "content": "本站的前端是纯静态页面，部署在 /var/www/home 下，由 nginx 直接托管。\n后端接口走 /api/ 前缀，由 nginx 反向代理到 127.0.0.1:3000，Node 服务用 systemd 管理，服务名是 notes-admin.service。\n静态资源命中 js、css 后缀时会加七天的缓存头，所以每次改动脚本要带上版本参数，例如 style.css?v=20261108，避免用户拿到旧文件。\n后台是 Vue 打包产物，放在 /var/www/admin，通过 location /admin/ 访问，history 路由要回退到 index.html。\n部署脚本用 paramiko 走 SFTP 上传，再用 sudo 执行 mkdir、chown 和 nginx -t 校验，失败会直接退出。"
+  },
+  {
+    "id": "review",
+    "title": "文章审核流程与状态机",
+    "content": "文章有四个状态：draft 草稿、pending 待审核、approved 已发布、rejected 已驳回。\n管理员直接发布时状态是 approved，普通作者发布先进入 pending，必须等管理员审核。\n作者修改已发布的文章后会重新回到 pending，避免绕过审核。\n驳回时必须填写原因，原因长度不超过 200 字，作者能在列表和详情里看到。\n重新提交或审核通过时会清空驳回原因，避免旧原因造成误解。\n管理员可以删除任何人的文章，作者只能删除自己的文章。\n所有人发布前都要经过内容校验，标题不能为空，正文至少十个字。"
+  },
+  {
+    "id": "auth",
+    "title": "鉴权与账号安全",
+    "content": "登录使用 JWT，token 放在请求头里，前端存在 localStorage。\n用户表有 token_version 字段，重置密码或被冻结时该字段加一，旧 token 立即失效，不需要等过期。\n每次请求都会重新查一次用户状态，被冻结的用户不能登录，也不能发布文章。\n注册需要邀请码，邀请码由管理员生成，设有时效和使用次数上限。\n管理员可以给其他用户重置密码，但不能重置自己或其他管理员的密码，防止误操作锁死系统。\n密码使用 bcrypt 加盐哈希存储，数据库里不保存明文。"
+  },
+  {
+    "id": "frontend",
+    "title": "前端交互与常见坑",
+    "content": "首页模块清单放在 modules.json，前端用 fetch 读取后渲染卡片，带 no-cache 请求头，方便随时调整模块。\n隐藏后台入口做了两层：页脚连点三次跳转 /admin/，登录过的设备右下角显示一把小锁。\nCSS 里有一个经典坑：display flex 会覆盖 hidden 属性默认的 display none，导致遮罩层一直盖住内容，必须显式写 .overlay[hidden] { display: none }。\n移动端卡片用两列网格，长描述做两行截断，超窄屏降为单列。\n2048 的滑动用 pointer 事件，阈值二十四像素，键盘方向键和 WASD 同时支持。"
+  }
+]

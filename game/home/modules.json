@@ -1,0 +1,58 @@
+[
+  {
+    "id": "agent",
+    "name": "Agent 教程",
+    "desc": "前端转 AI Agent 开发 · 14 讲实战路线",
+    "icon": "🤖",
+    "url": "/agent/",
+    "status": "live"
+  },
+  {
+    "id": "lab",
+    "name": "全栈实验室",
+    "desc": "NestJS + Vue3 全栈实验台 · 接口文档在线可查",
+    "icon": "🧪",
+    "url": "/lab/",
+    "status": "live"
+  },
+  {
+    "id": "games",
+    "name": "小游戏",
+    "desc": "五子棋、2048 两款小游戏",
+    "icon": "🎮",
+    "url": "/games/",
+    "status": "live"
+  },
+  {
+    "id": "tools",
+    "name": "工具箱",
+    "desc": "实用小工具，建设中",
+    "icon": "🧰",
+    "url": "/tools/",
+    "status": "wip"
+  },
+  {
+    "id": "notes",
+    "name": "笔记",
+    "desc": "技术笔记与随笔",
+    "icon": "📝",
+    "url": "/notes/",
+    "status": "live"
+  },
+  {
+    "id": "links",
+    "name": "导航",
+    "desc": "常用网站书签，建设中",
+    "icon": "🧭",
+    "url": "/links/",
+    "status": "wip"
+  },
+  {
+    "id": "about",
+    "name": "关于我",
+    "desc": "个人简介，建设中",
+    "icon": "👤",
+    "url": "/about/",
+    "status": "wip"
+  }
+]

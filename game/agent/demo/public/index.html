@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>流式 Chat · 第 3 讲 Demo</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="head">
+      <h1>流式 Chat</h1>
+      <p class="sub">第 3 讲 Demo · 逐字输出、可中断、有错误态</p>
+    </header>
+
+    <section class="chat" id="chat">
+      <div class="msg assistant">
+        <div class="bubble">你好，我是这个 Demo 的助手。发一句话试试，我会一个字一个字地回。</div>
+      </div>
+    </section>
+
+    <p class="usage" id="usage">用量：—</p>
+
+    <form class="composer" id="composer">
+      <textarea id="input" rows="1" placeholder="输入内容，Enter 发送，Shift+Enter 换行"></textarea>
+      <div class="actions">
+        <button type="submit" id="sendBtn">发送</button>
+        <button type="button" id="stopBtn" class="ghost" hidden>停止</button>
+      </div>
+    </form>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,231 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* 每个模块一个强调色，页面其余部分共用同一套视觉语言 */
+body {
+  --accent: #e0a458;
+  --accent-soft: rgba(224, 164, 88, 0.16);
+}
+
+body[data-module="notes"] {
+  --accent: #7bd88f;
+  --accent-soft: rgba(123, 216, 143, 0.16);
+}
+
+body[data-module="links"] {
+  --accent: #6ea8ff;
+  --accent-soft: rgba(110, 168, 255, 0.16);
+}
+
+body[data-module="about"] {
+  --accent: #b48cff;
+  --accent-soft: rgba(180, 140, 255, 0.16);
+}
+
+html {
+  height: 100%;
+}
+
+body {
+  min-height: 100%;
+  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  color: #f1f1f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 16px max(28px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(120% 80% at 50% -10%, var(--accent-soft), transparent 60%),
+    radial-gradient(90% 60% at 100% 100%, rgba(255, 255, 255, 0.04), transparent 70%),
+    linear-gradient(160deg, #2b2d42 0%, #1a1b2e 100%);
+  background-attachment: fixed;
+}
+
+.app {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.back-home {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  color: #a0a3bd;
+  font-size: 13px;
+  line-height: 1;
+  text-decoration: none;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.back-home:hover {
+  color: #f1f1f5;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--accent);
+}
+
+.back-home:active {
+  transform: scale(0.96);
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 26px 34px;
+  text-align: center;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
+  overflow: hidden;
+  animation: panel-in 0.45s ease both;
+}
+
+/* 顶部一道强调色光晕，弱化卡片边界的生硬感 */
+.panel::before {
+  content: "";
+  position: absolute;
+  top: -120px;
+  left: 50%;
+  width: 320px;
+  height: 240px;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, var(--accent-soft), transparent 65%);
+  pointer-events: none;
+}
+
+.icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  height: 92px;
+  font-size: 42px;
+  line-height: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, var(--accent-soft), rgba(255, 255, 255, 0.04) 70%);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.03), 0 10px 26px rgba(0, 0, 0, 0.35);
+  animation: float 4.5s ease-in-out infinite;
+}
+
+h1 {
+  position: relative;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+
+.desc {
+  position: relative;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #a0a3bd;
+  max-width: 34em;
+}
+
+.status {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  padding: 5px 14px 5px 12px;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+}
+
+.status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: blink 1.8s ease-in-out infinite;
+}
+
+.hint {
+  font-size: 12px;
+  color: #6d7090;
+  text-align: center;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (max-width: 520px) {
+  body {
+    padding: 12px 12px max(20px, env(safe-area-inset-bottom));
+  }
+
+  .app {
+    gap: 14px;
+  }
+
+  .panel {
+    padding: 32px 18px 26px;
+    border-radius: 16px;
+  }
+
+  .icon {
+    width: 78px;
+    height: 78px;
+    font-size: 34px;
+  }
+
+  h1 {
+    font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .icon,
+  .status::before {
+    animation: none;
+  }
+}

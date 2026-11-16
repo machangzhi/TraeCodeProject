@@ -4,18 +4,20 @@
   padding: 0;
 }
 
-html, body {
+html {
   height: 100%;
 }
 
 body {
+  min-height: 100%;
   font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
   background: linear-gradient(160deg, #2b2d42 0%, #1a1b2e 100%);
+  background-attachment: fixed;
   color: #f1f1f5;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 16px 16px max(28px, env(safe-area-inset-bottom));
 }
 
 .app {
@@ -27,7 +29,38 @@ body {
 }
 
 .header {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
   text-align: center;
+}
+
+.back-home {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  color: #a0a3bd;
+  font-size: 13px;
+  line-height: 1;
+  text-decoration: none;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.back-home:hover {
+  color: #f1f1f5;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.back-home:active {
+  transform: scale(0.96);
 }
 
 .header h1 {
@@ -89,6 +122,8 @@ body {
 
 .controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 14px;
 }
 
@@ -235,4 +270,70 @@ body {
   background: #e0a458;
   border-color: #e0a458;
   color: #2b2010;
+}
+
+/* 移动端：压缩头部占用，控制区改为两列铺满，棋盘由 JS 按可用高度收缩 */
+@media (max-width: 520px) {
+  body {
+    padding: 10px 10px max(18px, env(safe-area-inset-bottom));
+  }
+
+  .app {
+    gap: 10px;
+  }
+
+  .back-home {
+    height: 30px;
+    padding: 0 12px;
+  }
+
+  .header h1 {
+    font-size: 24px;
+    letter-spacing: 5px;
+    text-indent: 5px;
+  }
+
+  .subtitle {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .mode-btn {
+    padding: 7px 16px;
+    font-size: 13.5px;
+  }
+
+  .status-bar {
+    padding: 7px 16px;
+    font-size: 15px;
+  }
+
+  .board-wrap {
+    border-radius: 8px;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    width: 100%;
+  }
+
+  .controls button {
+    padding: 11px 0;
+    font-size: 14px;
+  }
+
+  .modal {
+    padding: 16px;
+  }
+
+  .modal-actions {
+    justify-content: stretch;
+  }
+
+  .modal-actions button {
+    flex: 1 1 auto;
+    padding: 10px 12px;
+  }
 }

@@ -5,3 +5,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+game/notes-admin/admin/node_modules/*
+
+# 分享工具生成的 HTML 打包产物
+.trae-html-share-packages/

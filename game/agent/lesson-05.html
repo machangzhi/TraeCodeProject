@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 5 讲 · Function Calling · 前端转 Agent 开发</title>
+  <link rel="stylesheet" href="style.css?v=20261108" />
+</head>
+<body>
+  <main class="app doc-app">
+    <a class="back-home" href="/agent/">← 返回大纲</a>
+
+    <header class="doc-head">
+      <span class="doc-tag">第 5 讲 · 阶段二 LLM 基本功</span>
+      <h1>Function Calling：让模型会用手</h1>
+      <p class="desc">从这里开始，它不再只会说话，而是能查数据、调接口、动你的系统。</p>
+    </header>
+
+    <article class="doc">
+      <h2>一、模型没有手</h2>
+      <p>
+        模型只能生成文本。它不知道你的数据库有多少篇文章，也不知道今天天气。
+        你可以把数据塞进 prompt，但数据量大、还要实时更新，塞不进去也塞不完。
+      </p>
+      <p>
+        Function Calling 的思路是：<strong>你告诉模型"我有哪些能力"，模型在需要时点名调用，
+        由你的代码真正执行，再把结果告诉模型</strong>。模型负责决策，你负责执行。
+      </p>
+      <blockquote>
+        这是"聊天机器人"和"Agent"的分界线：能调用工具之后，模型才可能影响外部世界。
+      </blockquote>
+
+      <h2>二、一次工具调用的完整回合</h2>
+      <pre><code>1. 请求：messages + tools（工具清单和参数 schema）
+2. 模型返回：tool_calls = [{ id, function: { name, arguments } }]
+3. 你执行：按 name 找到实现，解析 arguments，跑业务逻辑
+4. 回填：追加 { role: "tool", tool_call_id, content: 结果JSON }
+5. 再次请求：模型看到结果，继续回答或再调工具</code></pre>
+      <p>
+        注意第 4 步的 <code>tool_call_id</code> 必须和第 2 步的一致，否则模型无法把结果和调用对应起来。
+        另外，<strong>assistant 那条带 tool_calls 的消息必须先入历史</strong>，再追加 tool 消息，顺序错了接口会报错。
+      </p>
+
+      <h2>三、工具 schema 怎么写</h2>
+      <p>三个字段决定成败：</p>
+      <table>
+        <thead>
+          <tr><th>字段</th><th>要点</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>name</code></td>
+            <td>动词 + 名词，语义明确，如 <code>list_articles</code>；不要用 <code>doStuff</code></td>
+          </tr>
+          <tr>
+            <td><code>description</code></td>
+            <td>写清"做什么 + 什么时候用 + 什么时候别用"。模型选错工具，九成是这里没写清</td>
+          </tr>
+          <tr>
+            <td><code>parameters</code></td>
+            <td>JSON Schema：类型、枚举、范围、必填。约束越严，模型瞎编的空间越小</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        对比一下：如果两个工具的 description 都写"查询文章信息"，模型只能靠猜；
+        写成"<code>get_article_stats</code> 只返回数量，不要用它列标题"就清楚多了。
+      </p>
+
+      <h2>四、执行层的三条铁律</h2>
+      <h3>1. 参数必须校验</h3>
+      <p>
+        <code>arguments</code> 是一段字符串，要自己 <code>JSON.parse</code>，再校验类型与枚举。
+        模型可能给出 schema 里没有的字段，也可能把 limit 写成 20。
+      </p>
+      <h3>2. 错误要回填，不要抛崩</h3>
+      <pre><code>try {
+  return impl(args);
+} catch (error) {
+  return { error: `工具执行失败：${error.message}` };
+}</code></pre>
+      <p>
+        把错误当作一种"观察结果"交还给模型，它往往能自己修正参数再试一次。
+        直接抛异常会中断整条链路，用户只看到失败。
+      </p>
+      <h3>3. 写操作必须有人把关</h3>
+      <p>
+        查数据可以自动执行；但"发布文章""删除用户""转账"这类动作，应该先返回
+        <code>need_confirm</code>，由前端弹确认框，用户点同意后才真正执行。第 12 讲会展开。
+      </p>
+
+      <h2>五、并行调用与轮数上限</h2>
+      <p>
+        一次返回里可能有多个 <code>tool_calls</code>（比如同时查统计和列标题）。
+        它们互不依赖，生产环境用 <code>Promise.all</code> 并发执行可行。
+      </p>
+      <p>
+        但必须设<strong>最大轮数</strong>。模型有时会陷入"调工具 → 不满意 → 再调"的循环，
+        不设上限就是无限账单。本讲 Demo 设了 5 轮，超了就主动终止并报错。
+      </p>
+
+      <h2>六、本讲配套 Demo</h2>
+      <div class="task">
+        <h3>站长助理：查文章数据</h3>
+        <p>
+          脚本在 <code>game/agent/demo/tools.mjs</code>，注册了两个工具：
+          <code>get_article_stats</code>（查数量）和 <code>list_articles</code>（列标题）。
+          用户问"审核通过了几篇？顺便把待审核的标题列出来"，模型会自动连续调两个工具。
+        </p>
+        <pre><code>cd game\agent\demo
+$env:DEEPSEEK_API_KEY="你的key"
+node tools.mjs</code></pre>
+        <p>观察重点：每条工具调用的 arguments、回填内容，以及模型在拿到结果后怎么组织答案。</p>
+      </div>
+
+      <h2>七、动手任务</h2>
+      <div class="task">
+        <h3>任务 A：加工具</h3>
+        <p>
+          注册第三个工具 <code>search_articles</code>，参数 <code>keyword</code>（字符串，必填），
+          在标题里做包含匹配。然后问"有没有关于 nginx 的文章"，确认模型会选它。
+        </p>
+        <h3>任务 B：制造一次失败</h3>
+        <p>
+          把 <code>list_articles</code> 的实现改成故意抛错，观察模型拿到 <code>{"error": "..."}</code>
+          之后会不会改参数重试，以及最终答复是否会如实说明失败。
+        </p>
+        <h3>任务 C：加轮数统计</h3>
+        <p>在循环里打印每一轮的 token，最后汇总。你会直观看到工具调用让成本翻了几倍。</p>
+        <h3>任务 D：写操作加确认</h3>
+        <p>
+          设计一个 <code>publish_article</code> 工具，但先不真正写入，只返回
+          <code>{"status":"need_confirm","draft":{...}}</code>，让模型转述给用户确认。
+        </p>
+      </div>
+
+      <h2>八、验收标准</h2>
+      <ul>
+        <li>模型能根据问题自动选对工具，而不是两个工具乱用。</li>
+        <li>能说出 tool_calls 回合里消息的追加顺序，以及漏掉 assistant 消息会怎样。</li>
+        <li>工具抛错时链路不崩，模型能拿到错误信息并给出合理回复。</li>
+        <li>能解释为什么必须设最大轮数，并知道超限后该怎么处理。</li>
+      </ul>
+
+      <h2>九、本讲常见坑</h2>
+      <ul>
+        <li><strong>description 写得含糊</strong>：模型选错工具，你却在改 prompt 的其他地方。</li>
+        <li><strong>直接信任 arguments</strong>：不校验就往数据库里传，等于把注入权交给模型。</li>
+        <li><strong>报错就 throw</strong>：整条链路断在工具层，模型根本没机会修正。</li>
+        <li><strong>工具太多</strong>：一次给 20 个工具，模型选择准确率会明显下降。按场景分组给。</li>
+        <li><strong>不设轮数上限</strong>：循环调用工具是成本失控的头号原因。</li>
+      </ul>
+
+      <h2>十、下一讲预告</h2>
+      <p>
+        第 6 讲把工具、循环、停止条件拼成一个真正的 Agent，而且不用任何框架：
+        大约 100 行代码，让你彻底看懂"Agent"这四个字到底在做什么。
+      </p>
+    </article>
+
+    <nav class="doc-nav">
+      <a href="/agent/lesson-04.html">← 上一讲</a>
+      <a class="next" href="/agent/lesson-06.html">下一讲：手写 Agent 循环 →</a>
+    </nav>
+  </main>
+</body>
+</html>
