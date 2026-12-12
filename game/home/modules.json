@@ -18,7 +18,7 @@
   {
     "id": "games",
     "name": "小游戏",
-    "desc": "五子棋、2048 两款小游戏",
+    "desc": "五子棋、围棋、2048 三款小游戏",
     "icon": "🎮",
     "url": "/games/",
     "status": "live"

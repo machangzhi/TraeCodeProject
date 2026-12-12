@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>围棋 · 在线对弈</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <a class="back-home" href="/games/">← 游戏列表</a>
+      <h1>围棋</h1>
+      <p class="subtitle">黑先，点击交叉点落子；提子、禁入点与打劫已自动判定</p>
+    </header>
+
+    <section class="size-bar" role="group" aria-label="棋盘路数">
+      <button type="button" class="size-btn" data-size="9">9 路</button>
+      <button type="button" class="size-btn" data-size="13">13 路</button>
+      <button type="button" class="size-btn active" data-size="19">19 路</button>
+    </section>
+
+    <section class="status-bar">
+      <span id="turnIcon" class="stone-icon black"></span>
+      <span id="statusText">黑棋回合</span>
+      <span class="cap">黑提 <b id="capBlack">0</b></span>
+      <span class="cap">白提 <b id="capWhite">0</b></span>
+    </section>
+
+    <div class="board-wrap">
+      <canvas id="board" aria-label="围棋棋盘"></canvas>
+    </div>
+
+    <section class="controls">
+      <button id="passBtn" type="button">停一手</button>
+      <button id="undoBtn" type="button">悔棋</button>
+      <button id="scoreBtn" type="button">终局数子</button>
+      <button id="restartBtn" type="button" class="primary">重新开始</button>
+    </section>
+  </main>
+
+  <div id="scoreModal" class="modal-mask" hidden>
+    <div class="modal">
+      <h2 id="modalTitle">终局数子</h2>
+      <div id="scoreBody" class="score-body"></div>
+      <p id="modalHint" class="modal-hint"></p>
+      <div class="modal-actions">
+        <button id="modalCloseBtn" type="button" class="primary">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
