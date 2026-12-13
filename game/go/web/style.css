@@ -346,6 +346,10 @@ body {
   color: #8fd3a0;
 }
 
+.teach-msg.info {
+  color: #d6d8ee;
+}
+
 .teach-actions {
   display: flex;
   flex-wrap: wrap;

@@ -182,7 +182,7 @@
           if (nd <= 6 && ed >= 1)
             return { done: true, msg: "好棋！占角是最高效的开局。\n全部课程完成！点「自由对局（教练）」实战，我会边下边讲。" };
           if (ed >= 4)
-            return { msg: "天元/中腹这手棋合法，棋子保留。但它围空效率最低，这就是口诀里的「草肚皮」。\n再点一个角的绿圈星位对比感受一下，体会「金角」为何高效。" };
+            return { info: true, msg: "天元/中腹这手棋合法，棋子已保留在盘上。但它围空效率最低，这就是口诀里的「草肚皮」。\n再点一个角的绿圈星位对比感受一下，体会「金角」为何高效。" };
           return { done: true, msg: "落在边上也可以（银边），不过角部效率最高。\n全部课程完成！点「自由对局（教练）」实战演练。" };
         }
       }]
@@ -191,9 +191,10 @@
 
   /* ========== 面板渲染 ========== */
 
-  function setMsg(text, good) {
+  function setMsg(text, good, info) {
     elMsg.textContent = text || "";
     elMsg.classList.toggle("good", !!good);
+    elMsg.classList.toggle("info", !!info);
   }
 
   function showPanel(show) {
@@ -259,7 +260,7 @@
       }
       return;
     }
-    if (res.msg) setMsg(res.msg, false);
+    if (res.msg) setMsg(res.msg, false, res.info);
     var step = LESSONS[lessonIndex].steps[stepIndex];
     if (!res.done && !res.retry && step.highlights) api.setHighlights(step.highlights());
   }
