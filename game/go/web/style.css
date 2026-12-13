@@ -284,6 +284,109 @@ body {
   color: #2b2010;
 }
 
+/* 教学模式面板 */
+.teach-panel {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.teach-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.teach-progress {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e0a458;
+  background: rgba(224, 164, 88, 0.14);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.teach-head h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.teach-intro {
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: #d6d8ee;
+  white-space: pre-line;
+}
+
+.teach-goal {
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.7;
+  color: #8fd3a0;
+}
+
+.teach-msg {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #ffb3ba;
+  min-height: 0;
+}
+
+.teach-msg:empty {
+  display: none;
+}
+
+.teach-msg.good {
+  color: #8fd3a0;
+}
+
+.teach-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.teach-actions button {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f1f1f5;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+
+.teach-actions button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.teach-actions button:active {
+  transform: scale(0.96);
+}
+
+.teach-actions button.primary {
+  background: #e0a458;
+  border-color: #e0a458;
+  color: #2b2010;
+}
+
+.teach-actions button.primary:hover {
+  background: #ebb872;
+}
+
+.teach-actions button[hidden] {
+  display: none;
+}
+
 @media (max-width: 520px) {
   body {
     padding: 10px 10px max(18px, env(safe-area-inset-bottom));

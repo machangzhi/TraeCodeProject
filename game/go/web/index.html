@@ -23,6 +23,7 @@
     <section class="mode-bar" role="group" aria-label="对战模式">
       <button type="button" class="mode-btn active" data-mode="pvp">双人对战</button>
       <button type="button" class="mode-btn" data-mode="pve">人机对战</button>
+      <button type="button" class="mode-btn" data-mode="teach">教学模式</button>
     </section>
 
     <section class="status-bar">
@@ -35,6 +36,24 @@
     <div class="board-wrap">
       <canvas id="board" aria-label="围棋棋盘"></canvas>
     </div>
+
+    <section id="teachPanel" class="teach-panel" hidden>
+      <div class="teach-head">
+        <span id="teachProgress" class="teach-progress"></span>
+        <h2 id="teachTitle"></h2>
+      </div>
+      <p id="teachIntro" class="teach-intro"></p>
+      <p id="teachGoal" class="teach-goal"></p>
+      <p id="teachMsg" class="teach-msg"></p>
+      <div class="teach-actions">
+        <button id="teachPrevBtn" type="button">上一课</button>
+        <button id="teachNextBtn" type="button" class="primary">下一课</button>
+        <button id="teachRetryBtn" type="button" hidden>重试本课</button>
+        <button id="teachFreeBtn" type="button">自由对局（教练）</button>
+        <button id="teachCourseBtn" type="button" hidden>返回课程</button>
+        <button id="teachHintBtn" type="button" hidden>显示推荐</button>
+      </div>
+    </section>
 
     <section class="controls">
       <button id="passBtn" type="button">停一手</button>
@@ -56,5 +75,6 @@
   </div>
 
   <script src="game.js"></script>
+  <script src="teach.js"></script>
 </body>
 </html>

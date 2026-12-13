@@ -32,6 +32,9 @@
   var mode = "pvp";
   var HUMAN = BLACK, AI = WHITE;
   var aiTimer = null, aiToken = 0, aiThinking = false;
+  // 教学模式：课程预设初始局面与棋盘高亮标记
+  var baseGrid = null;
+  var highlights = [];
 
   /* ========== 规则逻辑（与 go.py 对齐）========== */
 
@@ -163,7 +166,7 @@
 
   // 从 moves 重放，重建全部状态（供悔棋使用，避免快照集合维护出错）
   function rebuild() {
-    grid = newGrid(size);
+    grid = baseGrid ? cloneGrid(baseGrid) : newGrid(size);
     current = BLACK;
     captures = {}; captures[BLACK] = 0; captures[WHITE] = 0;
     snapshots = {}; snapshots[snapshot(grid)] = true;
@@ -193,8 +196,10 @@
     if (moves.length === 0) return;
     clearAiTimer();
     var last = moves[moves.length - 1];
-    // 人机模式：若最后一手是电脑下的，连撤两手（电脑 + 玩家），回到玩家回合
-    if (mode === "pve" && last.player === AI && moves.length >= 2) {
+    // 人机/教学自由对局：若最后一手是电脑下的，连撤两手（电脑 + 玩家）
+    var pairUndo = mode === "pve" ||
+      (mode === "teach" && window.GoTeach && GoTeach.autoAI());
+    if (pairUndo && last.player === AI && moves.length >= 2) {
       moves.pop();
       moves.pop();
     } else {
@@ -387,7 +392,8 @@
     return score;
   }
 
-  function aiChooseMove() {
+  function aiChooseMove(player) {
+    player = player || AI;  // 默认电脑（白）；教学教练可传入黑为玩家推荐
     if (finished) return null;
     var totalStones = 0;
     var ownStones = [];
@@ -398,13 +404,13 @@
         if (v !== EMPTY) {
           totalStones++;
           occupiedCorners[cornerIndex(i, j)] = true;
-          if (v === AI) ownStones.push([i, j]);
+          if (v === player) ownStones.push([i, j]);
         }
       }
     }
     // 布局阶段阈值：双方合计约前 size*1.5 手
     var opening = totalStones < size + Math.floor(size / 2);
-    var atari = atariGroups(AI);
+    var atari = atariGroups(player);
     var best = null, bestScore = -1e18;
 
     // 空盘首手：选布局价值最高的空角星位
@@ -427,12 +433,84 @@
     for (var r2 = 0; r2 < size; r2++) {
       for (var c2 = 0; c2 < size; c2++) {
         if (grid[r2][c2] !== EMPTY) continue;
-        if (!legalMove(r2, c2, AI).ok) continue;
-        var sc = evalMove(r2, c2, AI, atari, ownStones, opening, occupiedCorners);
+        if (!legalMove(r2, c2, player).ok) continue;
+        var sc = evalMove(r2, c2, player, atari, ownStones, opening, occupiedCorners);
         if (sc > bestScore) { bestScore = sc; best = { r: r2, c: c2 }; }
       }
     }
     return best;
+  }
+
+  // 生成一手棋的中文讲解理由（教学用，不影响选点逻辑）
+  function moveReasons(r, c, player) {
+    var reasons = [];
+    var opp = player === BLACK ? WHITE : BLACK;
+    var g = cloneGrid(grid);
+    g[r][c] = player;
+    var captured = captureAfter(g, player);
+    if (captured.length > 0) reasons.push("提掉对方 " + captured.length + " 颗棋子");
+
+    var nb = neighborsOf(r, c);
+    var seenOpp = {}, atari = false, press = false;
+    for (var i = 0; i < nb.length; i++) {
+      var nr = nb[i][0], nc = nb[i][1];
+      if (g[nr][nc] !== opp || seenOpp[nr + "," + nc]) continue;
+      var og = groupOf(g, nr, nc);
+      for (var j = 0; j < og.length; j++) seenOpp[og[j][0] + "," + og[j][1]] = true;
+      var ol = libertiesOf(g, og);
+      if (ol === 1) atari = true; else if (ol === 2) press = true;
+    }
+    if (atari) reasons.push("打吃对方棋子（对方只剩 1 气）");
+    else if (press) reasons.push("压迫对方棋子（气减至 2 口）");
+
+    // 解救己方被打吃的块
+    var ags = atariGroups(player);
+    for (var a = 0; a < ags.length; a++) {
+      var saved = false;
+      for (var k = 0; k < nb.length && !saved; k++) {
+        var ar = nb[k][0], ac = nb[k][1];
+        for (var t = 0; t < ags[a].length; t++) {
+          if (ags[a][t][0] === ar && ags[a][t][1] === ac) {
+            var r0 = ags[a][0][0], c0 = ags[a][0][1];
+            if (libertiesOf(g, groupOf(g, r0, c0)) >= 2) {
+              reasons.push("长出气来，解救被打吃的己方棋子");
+              saved = true;
+            }
+            break;
+          }
+        }
+      }
+      if (saved) break;
+    }
+
+    // 布局层面（无战术事件时解释位置意图）
+    if (reasons.length === 0) {
+      var total = 0, ownStones = [];
+      for (var br = 0; br < size; br++) {
+        for (var bc = 0; bc < size; bc++) {
+          var v = grid[br][bc];
+          if (v !== EMPTY) { total++; if (v === player) ownStones.push([br, bc]); }
+        }
+      }
+      var opening = total < size + Math.floor(size / 2);
+      var ed = edgeDistance(r, c);
+      var nd = nearestCornerDistance(r, c);
+      var d = nearestOwnDist(ownStones, r, c);
+      if (opening && nd <= 7 && isStarPoint(r, c)) {
+        reasons.push("占据角部星位——「金角」，角部最容易围空");
+      } else if (opening && d !== null && d >= 2 && d <= 4) {
+        reasons.push("拆边展开：与己方棋子保持 " + d + " 路距离，兼顾连片与围空");
+      } else if (opening && nd <= 7) {
+        reasons.push("加强角部——角部用子少、围空效率高（金角银边草肚皮）");
+      } else if (opening && ed >= 2 && ed <= 4) {
+        reasons.push("沿边展开，争夺边空（银边）");
+      } else if (ed >= 5) {
+        reasons.push("落在中腹，偏重势力；中腹围空效率较低");
+      } else {
+        reasons.push(ed <= 1 ? "落在底线附近，偏重实空" : "落在边部，兼顾实空与展开");
+      }
+    }
+    return reasons;
   }
 
   function clearAiTimer() {
@@ -442,7 +520,9 @@
   }
 
   function afterTurn() {
-    if (mode === "pve" && !finished && current === AI) {
+    var autoAI = mode === "pve" ||
+      (mode === "teach" && window.GoTeach && GoTeach.autoAI());
+    if (autoAI && !finished && current === AI) {
       var token = ++aiToken;
       aiThinking = true;
       statusText.textContent = "电脑思考中…";
@@ -454,11 +534,13 @@
         var mv = aiChooseMove();
         if (mv) {
           play(mv.r, mv.c);
+          if (mode === "teach" && window.GoTeach) GoTeach.onAIMove(mv);
         } else {
           pass();
         }
         updateUI();
         draw();
+        if (mode === "teach" && window.GoTeach) GoTeach.onHumanTurn();
       }, 380);
     }
   }
@@ -564,6 +646,24 @@
       ctx.arc(lp.x, lp.y, radius * 0.42, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // 教学高亮标记（圆圈 + 可选文字）
+    for (var h = 0; h < highlights.length; h++) {
+      var hl = highlights[h];
+      var hp = intersection(hl.r, hl.c);
+      ctx.strokeStyle = hl.color || "#2f9e44";
+      ctx.lineWidth = Math.max(2, cell * 0.08);
+      ctx.beginPath();
+      ctx.arc(hp.x, hp.y, radius * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      if (hl.label) {
+        ctx.fillStyle = hl.color || "#2f9e44";
+        ctx.font = "bold " + Math.round(cell * 0.52) + "px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(hl.label, hp.x, hp.y);
+      }
+    }
   }
 
   function drawStone(r, c, player, radius) {
@@ -658,6 +758,10 @@
     if (mode === "pve" && current !== HUMAN) return;
     var pos = eventToCell(evt);
     if (!pos) return;
+    if (mode === "teach" && window.GoTeach) {
+      GoTeach.onBoard(pos);  // 教学模式由 teach.js 接管落子与判定
+      return;
+    }
     if (play(pos.r, pos.c)) {
       updateUI();
       draw();
@@ -682,10 +786,13 @@
       b.classList.toggle("active", b.getAttribute("data-mode") === m);
     });
     reset();
+    if (window.GoTeach) GoTeach.onModeChange(m);
   }
 
   function reset() {
     clearAiTimer();
+    baseGrid = null;
+    highlights = [];
     moves = [];
     rebuild();
     modal.hidden = true;
@@ -705,7 +812,10 @@
   });
   undoBtn.addEventListener("click", undo);
   scoreBtn.addEventListener("click", function () { showScore(false); });
-  restartBtn.addEventListener("click", reset);
+  restartBtn.addEventListener("click", function () {
+    reset();
+    if (mode === "teach" && window.GoTeach) GoTeach.onRestart();
+  });
   modalCloseBtn.addEventListener("click", function () { modal.hidden = true; });
   modal.addEventListener("click", function (e) { if (e.target === modal) modal.hidden = true; });
   sizeBtns.forEach(function (b) {
@@ -715,6 +825,56 @@
     b.addEventListener("click", function () { setMode(b.getAttribute("data-mode")); });
   });
   window.addEventListener("resize", resize);
+
+  /* ========== 教学接口（teach.js 使用）========== */
+  window.GoAPI = {
+    BLACK: BLACK, WHITE: WHITE, EMPTY: EMPTY,
+    getSize: function () { return size; },
+    getGrid: function () { return grid; },
+    getCurrent: function () { return current; },
+    getCaptures: function () { return captures; },
+    isFinished: function () { return finished; },
+    legalMove: legalMove,
+    play: play,
+    pass: pass,
+    undo: undo,
+    reset: reset,
+    setSize: setSize,
+    updateUI: updateUI,
+    draw: draw,
+    afterTurn: afterTurn,
+    tryPlay: function (r, c) {
+      var res = legalMove(r, c, current);
+      if (!res.ok) return { ok: false, reason: res.reason };
+      play(r, c);
+      updateUI();
+      draw();
+      return { ok: true };
+    },
+    setupPosition: function (black, white, toMove) {
+      clearAiTimer();
+      baseGrid = newGrid(size);
+      var i;
+      for (i = 0; i < black.length; i++) baseGrid[black[i][0]][black[i][1]] = BLACK;
+      for (i = 0; i < white.length; i++) baseGrid[white[i][0]][white[i][1]] = WHITE;
+      moves = [];
+      rebuild();
+      if (toMove) current = toMove;
+      modal.hidden = true;
+      updateUI();
+      resize();
+    },
+    setHighlights: function (arr) { highlights = arr || []; draw(); },
+    setCurrent: function (p) { current = p; updateUI(); },  // 课程摆棋用
+    aiChooseMove: aiChooseMove,
+    moveReasons: moveReasons,
+    atariGroups: atariGroups,
+    groupOf: groupOf,
+    libertiesOf: libertiesOf,
+    neighborsOf: neighborsOf,
+    openingValue: openingValue,
+    showScore: showScore
+  };
 
   size = 19;
   reset();

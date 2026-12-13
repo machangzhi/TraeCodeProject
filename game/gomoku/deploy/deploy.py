@@ -45,7 +45,7 @@ TARGETS = {
     "go": (
         os.path.join(GAME_ROOT, "go", "web"),
         "/var/www/games/go",
-        ["index.html", "game.js", "style.css"],
+        ["index.html", "game.js", "style.css", "teach.js"],
     ),
     "games": (
         os.path.join(GAME_ROOT, "games"),
