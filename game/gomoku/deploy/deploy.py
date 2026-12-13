@@ -131,15 +131,14 @@ NGINX_CONF = """server {
     }
 
     # 游戏资源：正则块优先于前缀块，必须显式指定 root，否则会退回站点默认 root
+    # 不缓存（每次用 ETag 协商）：否则部署新代码后浏览器会继续跑旧 JS/CSS 达 7 天
     location ~* ^/games/.*\\.(js|css)$ {
         root /var/www;
-        expires 7d;
-        add_header Cache-Control "public";
+        expires -1;
     }
 
     location ~* \\.(js|css)$ {
-        expires 7d;
-        add_header Cache-Control "public";
+        expires -1;
     }
 }
 """
