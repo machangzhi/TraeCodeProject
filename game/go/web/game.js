@@ -208,6 +208,9 @@
     rebuild();
     updateUI();
     draw();
+    if (mode === "teach" && window.GoTeach && GoTeach.autoAI()) {
+      GoTeach.onUndo();
+    }
   }
 
   function score() {
@@ -533,8 +536,11 @@
         aiThinking = false;
         var mv = aiChooseMove();
         if (mv) {
+          // 讲解必须在落子前生成，否则被提棋子已从棋盘移除，无法说明提子原因
+          var reasons = mode === "teach" && window.GoTeach ?
+            moveReasons(mv.r, mv.c, AI) : null;
           play(mv.r, mv.c);
-          if (mode === "teach" && window.GoTeach) GoTeach.onAIMove(mv);
+          if (mode === "teach" && window.GoTeach) GoTeach.onAIMove(mv, reasons);
         } else {
           pass();
         }
@@ -693,7 +699,9 @@
   function updateUI() {
     capBlack.textContent = captures[BLACK];
     capWhite.textContent = captures[WHITE];
-    undoBtn.disabled = moves.length === 0;
+    // 课程中的错误着法由课程逻辑自动撤销，玩家使用「重试本课」
+    var inCourse = mode === "teach" && window.GoTeach && !GoTeach.autoAI();
+    undoBtn.disabled = moves.length === 0 || inCourse;
     if (finished) {
       turnIcon.style.display = "none";
       statusText.textContent = "对局结束";
@@ -785,6 +793,8 @@
     modeBtns.forEach(function (b) {
       b.classList.toggle("active", b.getAttribute("data-mode") === m);
     });
+    // 课程与教练都固定 9 路，避免切尺寸只重置棋盘却保留旧教学状态
+    sizeBtns.forEach(function (b) { b.disabled = m === "teach"; });
     reset();
     if (window.GoTeach) GoTeach.onModeChange(m);
   }

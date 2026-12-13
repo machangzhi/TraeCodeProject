@@ -300,9 +300,8 @@
     onHumanTurn();
   }
 
-  function onAIMove(mv) {
+  function onAIMove(mv, reasons) {
     if (inCourse) return;
-    var reasons = api.moveReasons(mv.r, mv.c, api.WHITE);
     elIntro.textContent = "电脑（白）下在" + rc(mv) + "：\n" + reasons.join("；") + "。";
     api.setHighlights([]);
     recommended = null;
@@ -310,6 +309,7 @@
 
   function onHumanTurn() {
     if (inCourse || api.isFinished()) return;
+    if (elMsg.textContent === "已落子，电脑思考中…") setMsg("");
     var notes = [];
     var atari = api.atariGroups(api.BLACK);
     if (atari.length > 0)
@@ -321,6 +321,15 @@
         "。点「显示推荐」可在棋盘上看到位置。");
     }
     elGoal.textContent = notes.join("\n") || "轮到你落子。";
+  }
+
+  function onUndo() {
+    if (inCourse) return;
+    recommended = null;
+    api.setHighlights([]);
+    elIntro.textContent = "已撤销上一轮，棋盘与推荐已同步更新。";
+    setMsg("已悔棋，请根据当前局面重新选择。", false, true);
+    onHumanTurn();
   }
 
   function freeOnBoard(pos) {
@@ -351,6 +360,7 @@
     },
     onAIMove: onAIMove,
     onHumanTurn: onHumanTurn,
+    onUndo: onUndo,
     onModeChange: function (m) {
       active = (m === "teach");
       showPanel(active);

@@ -104,6 +104,11 @@ body {
   color: #2b2010;
 }
 
+.size-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .status-bar {
   display: flex;
   align-items: center;
