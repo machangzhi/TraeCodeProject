@@ -18,6 +18,7 @@
   var scoreBtn = document.getElementById("scoreBtn");
   var restartBtn = document.getElementById("restartBtn");
   var sizeBtns = document.querySelectorAll(".size-btn");
+  var modeBtns = document.querySelectorAll(".mode-btn");
 
   var modal = document.getElementById("scoreModal");
   var modalTitle = document.getElementById("modalTitle");
@@ -27,6 +28,10 @@
 
   var size, grid, current, captures, snapshots, moves, consecutivePasses, finished, lastMove;
   var cssSize = 0, cell = 0, padding = 0, dpr = 1;
+  // 人机模式：人类执黑，电脑执白
+  var mode = "pvp";
+  var HUMAN = BLACK, AI = WHITE;
+  var aiTimer = null, aiToken = 0, aiThinking = false;
 
   /* ========== 规则逻辑（与 go.py 对齐）========== */
 
@@ -186,7 +191,15 @@
 
   function undo() {
     if (moves.length === 0) return;
-    moves.pop();
+    clearAiTimer();
+    var last = moves[moves.length - 1];
+    // 人机模式：若最后一手是电脑下的，连撤两手（电脑 + 玩家），回到玩家回合
+    if (mode === "pve" && last.player === AI && moves.length >= 2) {
+      moves.pop();
+      moves.pop();
+    } else {
+      moves.pop();
+    }
     rebuild();
     updateUI();
     draw();
@@ -237,6 +250,217 @@
       black_total: blackTotal, white_total: Math.round(whiteTotal * 100) / 100,
       komi: KOMI, winner: winner, margin: Math.round(margin * 100) / 100
     };
+  }
+
+  /* ========== 人机对战 AI（启发式，与 go.py 对齐）========== */
+
+  function edgeDistance(r, c) {
+    return Math.min(r, c, size - 1 - r, size - 1 - c);
+  }
+
+  function nearestCornerDistance(r, c) {
+    return Math.min(r + c, r + (size - 1 - c),
+                    (size - 1 - r) + c, (size - 1 - r) + (size - 1 - c));
+  }
+
+  function openingValue(r, c) {
+    // 布局阶段静态位置价值：金角 > 银边 > 草肚皮
+    var ed = edgeDistance(r, c);
+    var v;
+    if (ed === 0) v = -22;
+    else if (ed === 1) v = -8;
+    else if (ed === 2) v = 26;
+    else if (ed === 3) v = 32;
+    else if (ed === 4) v = 22;
+    else v = Math.max(0, 16 - (ed - 5) * 3);
+    var nd = nearestCornerDistance(r, c);
+    if (nd <= 8) v += (8 - nd) * 1.5;
+    return v;
+  }
+
+  function nearestOwnDist(ownStones, r, c) {
+    var best = null;
+    for (var i = 0; i < ownStones.length; i++) {
+      var d = Math.abs(ownStones[i][0] - r) + Math.abs(ownStones[i][1] - c);
+      if (best === null || d < best) best = d;
+    }
+    return best;
+  }
+
+  function cornerIndex(r, c) {
+    var mid = Math.floor(size / 2);
+    return (r >= mid ? 1 : 0) * 2 + (c >= mid ? 1 : 0);
+  }
+
+  function isStarPoint(r, c) {
+    var sp = starPoints();
+    for (var i = 0; i < sp.length; i++)
+      if (sp[i][0] === r && sp[i][1] === c) return true;
+    return false;
+  }
+
+  function atariGroups(player) {
+    var out = [];
+    var checked = {};
+    for (var r = 0; r < size; r++) {
+      for (var c = 0; c < size; c++) {
+        if (grid[r][c] !== player || checked[r + "," + c]) continue;
+        var g = groupOf(grid, r, c);
+        for (var k = 0; k < g.length; k++) checked[g[k][0] + "," + g[k][1]] = true;
+        if (libertiesOf(grid, g) === 1) out.push(g);
+      }
+    }
+    return out;
+  }
+
+  function evalMove(r, c, player, atari, ownStones, opening, occupiedCorners) {
+    var opp = player === BLACK ? WHITE : BLACK;
+    var g = cloneGrid(grid);
+    g[r][c] = player;
+    var captured = captureAfter(g, player);
+    var score = 0;
+
+    score += captured.length * 1000; // 1) 吃子最优先
+
+    // 2) 自身落子后所在块的气与规模
+    var own = groupOf(g, r, c);
+    var libs = libertiesOf(g, own);
+    if (libs <= 1) score -= 80; else score += libs * 2;
+    score += own.length * (opening ? 1 : 3);
+
+    // 3) 对对方相邻块的压迫
+    var seenOpp = {};
+    var nb = neighborsOf(r, c);
+    for (var i = 0; i < nb.length; i++) {
+      var nr = nb[i][0], nc = nb[i][1];
+      if (g[nr][nc] !== opp || seenOpp[nr + "," + nc]) continue;
+      var og = groupOf(g, nr, nc);
+      for (var j = 0; j < og.length; j++) seenOpp[og[j][0] + "," + og[j][1]] = true;
+      var ol = libertiesOf(g, og);
+      if (ol === 1) score += 60; else if (ol === 2) score += 15;
+    }
+
+    // 4) 我方被打吃的块：此手能改善则重奖
+    for (var a = 0; a < atari.length; a++) {
+      var ag = atari[a];
+      for (var k = 0; k < nb.length; k++) {
+        var ar = nb[k][0], ac = nb[k][1];
+        var inAg = false;
+        for (var t = 0; t < ag.length; t++)
+          if (ag[t][0] === ar && ag[t][1] === ac) { inAg = true; break; }
+        if (inAg) {
+          var r0 = ag[0][0], c0 = ag[0][1];
+          if (libertiesOf(g, groupOf(g, r0, c0)) >= 2) score += 250;
+          break;
+        }
+      }
+    }
+
+    // 5) 连片偏好 + 布局期展开（拆边）
+    var ownNb = 0;
+    for (var n = 0; n < nb.length; n++)
+      if (grid[nb[n][0]][nb[n][1]] === player) ownNb++;
+    if (opening) {
+      score += ownNb * 1;            // 布局期降低紧贴权重，鼓励拆边
+      var d = nearestOwnDist(ownStones, r, c);
+      if (d !== null) {
+        if (d === 1) score -= 8;                  // 紧贴己子/填空，布局期低效
+        else if (d >= 2 && d <= 4) score += 10;   // 理想拆边距离
+        else if (d >= 5 && d <= 6) score += 4;
+        else if (d >= 7) score -= 3;              // 过于分散
+      }
+      // 占空角奖励：此角象限双方皆无子、且位于角部区域
+      if (nearestCornerDistance(r, c) <= 7 && !occupiedCorners[cornerIndex(r, c)]) {
+        score += 8;
+      }
+    } else {
+      score += ownNb * 4;            // 中盘鼓励连接、战斗
+    }
+
+    // 6) 位置价值：金角银边草肚皮（布局期权重高，中盘仍保留偏好）
+    var pos = openingValue(r, c);
+    score += opening ? pos : pos * 0.35;
+    if (isStarPoint(r, c)) score += 6;
+    if (ownNb === 4) score -= 30;    // 四邻皆己方，疑似填眼
+    if (r === 0 || r === size - 1 || c === 0 || c === size - 1) score -= 5;
+
+    return score;
+  }
+
+  function aiChooseMove() {
+    if (finished) return null;
+    var totalStones = 0;
+    var ownStones = [];
+    var occupiedCorners = [false, false, false, false];
+    for (var i = 0; i < size; i++) {
+      for (var j = 0; j < size; j++) {
+        var v = grid[i][j];
+        if (v !== EMPTY) {
+          totalStones++;
+          occupiedCorners[cornerIndex(i, j)] = true;
+          if (v === AI) ownStones.push([i, j]);
+        }
+      }
+    }
+    // 布局阶段阈值：双方合计约前 size*1.5 手
+    var opening = totalStones < size + Math.floor(size / 2);
+    var atari = atariGroups(AI);
+    var best = null, bestScore = -1e18;
+
+    // 空盘首手：选布局价值最高的空角星位
+    if (totalStones === 0) {
+      var sp = starPoints();
+      if (sp.length) {
+        sp.sort(function (a, b) {
+          return openingValue(b[0], b[1]) - openingValue(a[0], a[1]);
+        });
+        return { r: sp[0][0], c: sp[0][1] };
+      }
+      for (var er = 0; er < size; er++)
+        for (var ec = 0; ec < size; ec++) {
+          var val = openingValue(er, ec);
+          if (val > bestScore) { bestScore = val; best = { r: er, c: ec }; }
+        }
+      return best;
+    }
+
+    for (var r2 = 0; r2 < size; r2++) {
+      for (var c2 = 0; c2 < size; c2++) {
+        if (grid[r2][c2] !== EMPTY) continue;
+        if (!legalMove(r2, c2, AI).ok) continue;
+        var sc = evalMove(r2, c2, AI, atari, ownStones, opening, occupiedCorners);
+        if (sc > bestScore) { bestScore = sc; best = { r: r2, c: c2 }; }
+      }
+    }
+    return best;
+  }
+
+  function clearAiTimer() {
+    aiToken++;
+    aiThinking = false;
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  }
+
+  function afterTurn() {
+    if (mode === "pve" && !finished && current === AI) {
+      var token = ++aiToken;
+      aiThinking = true;
+      statusText.textContent = "电脑思考中…";
+      turnIcon.style.display = "inline-block";
+      turnIcon.className = "stone-icon white";
+      aiTimer = setTimeout(function () {
+        if (token !== aiToken) return;  // 已被悔棋/重开/切换取消
+        aiThinking = false;
+        var mv = aiChooseMove();
+        if (mv) {
+          play(mv.r, mv.c);
+        } else {
+          pass();
+        }
+        updateUI();
+        draw();
+      }, 380);
+    }
   }
 
   /* ========== 绘制 ========== */
@@ -375,10 +599,16 @@
       statusText.textContent = "对局结束";
       return;
     }
+    if (aiThinking) return; // 保持「电脑思考中…」不被覆盖
     turnIcon.style.display = "inline-block";
     turnIcon.className = "stone-icon " + (current === BLACK ? "black" : "white");
-    statusText.textContent = (current === BLACK ? "黑棋回合" : "白棋回合") +
-      (consecutivePasses === 1 ? "（对方已停一手）" : "");
+    if (mode === "pve") {
+      statusText.textContent = (current === HUMAN ? "你的回合（黑棋）" : "电脑回合（白棋）") +
+        (consecutivePasses === 1 ? "（对方已停一手）" : "");
+    } else {
+      statusText.textContent = (current === BLACK ? "黑棋回合" : "白棋回合") +
+        (consecutivePasses === 1 ? "（对方已停一手）" : "");
+    }
   }
 
   var flashTimer = null;
@@ -424,11 +654,14 @@
 
   function handlePlay(evt) {
     if (finished) return;
+    if (aiThinking) return;
+    if (mode === "pve" && current !== HUMAN) return;
     var pos = eventToCell(evt);
     if (!pos) return;
     if (play(pos.r, pos.c)) {
       updateUI();
       draw();
+      afterTurn();
     }
   }
 
@@ -441,7 +674,18 @@
     reset();
   }
 
+  function setMode(m) {
+    if (mode === m) return;
+    clearAiTimer();
+    mode = m;
+    modeBtns.forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-mode") === m);
+    });
+    reset();
+  }
+
   function reset() {
+    clearAiTimer();
     moves = [];
     rebuild();
     modal.hidden = true;
@@ -450,7 +694,15 @@
   }
 
   canvas.addEventListener("click", handlePlay);
-  passBtn.addEventListener("click", function () { pass(); updateUI(); draw(); });
+  passBtn.addEventListener("click", function () {
+    if (aiThinking) return;
+    if (mode === "pve" && current !== HUMAN) return;
+    clearAiTimer();
+    pass();
+    updateUI();
+    draw();
+    afterTurn();
+  });
   undoBtn.addEventListener("click", undo);
   scoreBtn.addEventListener("click", function () { showScore(false); });
   restartBtn.addEventListener("click", reset);
@@ -458,6 +710,9 @@
   modal.addEventListener("click", function (e) { if (e.target === modal) modal.hidden = true; });
   sizeBtns.forEach(function (b) {
     b.addEventListener("click", function () { setSize(parseInt(b.getAttribute("data-size"), 10)); });
+  });
+  modeBtns.forEach(function (b) {
+    b.addEventListener("click", function () { setMode(b.getAttribute("data-mode")); });
   });
   window.addEventListener("resize", resize);
 
