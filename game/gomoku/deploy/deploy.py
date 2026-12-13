@@ -7,6 +7,7 @@
     python deploy.py games      # 只部署游戏列表页
     python deploy.py gomoku     # 只部署五子棋
     python deploy.py go         # 只部署围棋
+    python deploy.py xiangqi    # 只部署中国象棋
     python deploy.py g2048      # 只部署 2048
     python deploy.py agent      # 只部署 Agent 教程模块
     python deploy.py migrate    # 只做一次性迁移（移动旧目录 + 替换 nginx 配置）
@@ -46,6 +47,11 @@ TARGETS = {
         os.path.join(GAME_ROOT, "go", "web"),
         "/var/www/games/go",
         ["index.html", "game.js", "style.css", "teach.js"],
+    ),
+    "xiangqi": (
+        os.path.join(GAME_ROOT, "xiangqi", "web"),
+        "/var/www/games/xiangqi",
+        ["index.html", "engine.js", "game.js", "style.css"],
     ),
     "games": (
         os.path.join(GAME_ROOT, "games"),
@@ -254,14 +260,15 @@ def install_nginx_conf(client):
 
 def verify(client):
     for path in ("/", "/modules.json", "/agent/", "/agent/lesson-01.html",
-                 "/games/", "/games/gomoku/", "/games/go/", "/games/2048/"):
+                 "/games/", "/games/gomoku/", "/games/go/", "/games/xiangqi/",
+                 "/games/2048/"):
         code, out, _ = run(client, "curl -s -o /dev/null -w '%%{http_code}' http://127.0.0.1%s" % path)
         print("[*] curl %-18s -> %s" % (path, out))
 
 
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if which not in ("all", "home", "gomoku", "go", "games", "g2048", "agent", "migrate"):
+    if which not in ("all", "home", "gomoku", "go", "xiangqi", "games", "g2048", "agent", "migrate"):
         print(__doc__)
         sys.exit(1)
 
@@ -270,8 +277,8 @@ def main():
         ensure_nginx(client)
         if which in ("all", "migrate"):
             migrate_dirs(client)
-        if which in ("all", "home", "gomoku", "go", "games", "g2048", "agent"):
-            names = (("home", "agent", "games", "gomoku", "go", "g2048")
+        if which in ("all", "home", "gomoku", "go", "xiangqi", "games", "g2048", "agent"):
+            names = (("home", "agent", "games", "gomoku", "go", "xiangqi", "g2048")
                      if which == "all" else (which,))
             for name in names:
                 upload_target(client, name)

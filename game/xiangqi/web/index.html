@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>中国象棋 · 人机对弈</title>
+  <link rel="stylesheet" href="style.css?v=20261213a" />
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <a class="back-home" href="/games/">← 游戏列表</a>
+      <h1>中国象棋</h1>
+      <p class="subtitle">红方先行，将死或困毙对方获胜；点击棋子查看合法走法</p>
+    </header>
+
+    <div class="game-layout">
+      <section class="play-area" aria-label="中国象棋对局区">
+        <section class="mode-bar" role="group" aria-label="对战模式">
+          <button type="button" class="mode-btn active" data-mode="pve">人机对战</button>
+          <button type="button" class="mode-btn" data-mode="pvp">双人对战</button>
+        </section>
+
+        <section id="levelBar" class="level-bar" role="group" aria-label="AI 难度">
+          <span class="level-label">AI 难度</span>
+          <button type="button" class="level-btn" data-level="easy">简单</button>
+          <button type="button" class="level-btn active" data-level="normal">标准</button>
+          <button type="button" class="level-btn" data-level="hard">困难</button>
+        </section>
+
+        <section class="status-bar" aria-live="polite">
+          <span id="turnIcon" class="turn-icon red"></span>
+          <span id="statusText">红方（你）回合</span>
+        </section>
+        <p id="notice" class="notice" aria-live="polite"></p>
+
+        <div id="boardWrap" class="board-wrap">
+          <canvas id="board" aria-label="中国象棋棋盘，红方在下方，黑方在上方"></canvas>
+        </div>
+
+        <section class="controls">
+          <button id="undoBtn" type="button">悔棋</button>
+          <button id="restartBtn" type="button" class="primary">重新开局</button>
+        </section>
+      </section>
+
+      <aside class="side-panel">
+        <section class="players" aria-label="双方信息">
+          <div id="redPlayer" class="player active">
+            <span class="player-piece red">帅</span>
+            <span><strong>红方</strong><small id="redRole">你 · 先行</small></span>
+          </div>
+          <div id="blackPlayer" class="player">
+            <span class="player-piece black">将</span>
+            <span><strong>黑方</strong><small id="blackRole">AI · 标准</small></span>
+          </div>
+        </section>
+
+        <section class="record-section">
+          <div class="section-title">
+            <h2>行棋记录</h2>
+            <span id="moveCount">0 手</span>
+          </div>
+          <ol id="moveList" class="move-list">
+            <li class="empty-record">还没有走子，红方先行</li>
+          </ol>
+          <p class="record-hint">记录坐标为（行，列），均从 1 开始</p>
+        </section>
+
+        <details class="rules">
+          <summary>基本规则速览</summary>
+          <ul>
+            <li>马走日、象走田，分别受马腿与象眼限制。</li>
+            <li>炮不吃子时不能越子，吃子时必须恰隔一个棋子。</li>
+            <li>兵卒过河前只能向前，过河后可以左右移动。</li>
+            <li>将帅不能照面；任何走后己方被将军的着法均不允许。</li>
+            <li>三次重复局面判和；长将规则采用简化处理。</li>
+          </ul>
+        </details>
+      </aside>
+    </div>
+  </main>
+
+  <div id="resultModal" class="modal-mask" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <span id="resultSeal" class="result-seal">将</span>
+      <h2 id="resultTitle">对局结束</h2>
+      <p id="resultText"></p>
+      <div class="modal-actions">
+        <button id="viewBoardBtn" type="button">查看棋盘</button>
+        <button id="playAgainBtn" type="button" class="primary">再来一局</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="engine.js?v=20261213a"></script>
+  <script src="game.js?v=20261213a"></script>
+</body>
+</html>
